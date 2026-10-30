@@ -1,0 +1,27 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Godot generated files
+.godot/
+
+# C# Generated Files
+.mono/
+bin/
+obj/
+
+
+# Rider
+.idea/
+
+
+#Operating system
+
+.DS_Store
+Thumbs.db
+
+# Temporary Files
+
+*.tmp
+*.log
+
