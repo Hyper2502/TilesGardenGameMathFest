@@ -64,97 +64,190 @@ public static class GeometryValidator
 	}
 
 	public static bool FormsCompleteRectangle(
-		IReadOnlyList<AlgebraTile> tiles,
-		float unitSize,
-		Vector2 gridOrigin
-	)
+	IReadOnlyList<AlgebraTile> tiles,
+	float unitSize,
+	Vector2 gridOrigin)
+{
+	if (tiles == null || tiles.Count == 0 || unitSize <= 0)
+		return false;
+
+	HashSet<(int X, int Y)> occupiedCells = new();
+
+	int minX = int.MaxValue;
+	int minY = int.MaxValue;
+	int maxX = int.MinValue;
+	int maxY = int.MinValue;
+
+	foreach (AlgebraTile tile in tiles)
 	{
-		if (tiles.Count == 0 || unitSize <= 0)
+		float gridX = (tile.Position.X - gridOrigin.X) / unitSize;
+		float gridY = (tile.Position.Y - gridOrigin.Y) / unitSize;
+
+		float gridWidth = tile.Size.X / unitSize;
+		float gridHeight = tile.Size.Y / unitSize;
+
+		// Todas las piezas deben estar alineadas con la cuadrícula.
+		if (Math.Abs(gridX - MathF.Round(gridX)) > Tolerance ||
+			Math.Abs(gridY - MathF.Round(gridY)) > Tolerance ||
+			Math.Abs(gridWidth - MathF.Round(gridWidth)) > Tolerance ||
+			Math.Abs(gridHeight - MathF.Round(gridHeight)) > Tolerance)
 		{
 			return false;
 		}
-		
-		HashSet<(int X, int Y )> occupiedCells = new();
 
-		int minX = int.MaxValue;
-		int minY = int.MaxValue;
-		int maxX = int.MinValue;
-		int maxY = int.MinValue;
+		int startX = (int)MathF.Round(gridX);
+		int startY = (int)MathF.Round(gridY);
+		int width = (int)MathF.Round(gridWidth);
+		int height = (int)MathF.Round(gridHeight);
 
-		foreach (AlgebraTile tile in tiles)
+		if (width <= 0 || height <= 0)
+			return false;
+
+		minX = Math.Min(minX, startX);
+		minY = Math.Min(minY, startY);
+		maxX = Math.Max(maxX, startX + width);
+		maxY = Math.Max(maxY, startY + height);
+
+		// Registrar todas las celdas que ocupa esta pieza.
+		for (int x = startX; x < startX + width; x++)
 		{
-			float gridX = (tile.Position.X - gridOrigin.X) / unitSize;
-			float gridY = (tile.Position.Y - gridOrigin.Y) / unitSize;
-
-			float gridWidth = tile.Size.X / unitSize;
-			float gridHeight = tile.Size.Y / unitSize;
-
-			if (Math.Abs(gridX - MathF.Round(gridX)) > Tolerance || Math.Abs(gridY - MathF.Round(gridY)) > Tolerance ||
-				Math.Abs(gridWidth - MathF.Round(gridWidth)) > Tolerance ||
-				Math.Abs(gridHeight - MathF.Round(gridHeight)) > Tolerance)
+			for (int y = startY; y < startY + height; y++)
 			{
-				return false;
-			}
-
-			int startX = (int)MathF.Round(gridX);
-			int startY = (int)MathF.Round(gridY);
-			int width = (int)MathF.Round(gridWidth);
-			int height = (int)MathF.Round(gridHeight);
-
-			if (width <= 0 || height <= 0)
-			{
-				return false;
-			}
-			
-			minX = Math.Min(minX, startX);
-			minY = Math.Min(minY, startY);
-			maxX = Math.Max(maxX, startX + width);
-			maxY = Math.Max(maxY, startY + height);
-
-			for (int x = startX; x < startX + width; x++)
-			{
-				for (int y = startY; y < startY + height; y++)
-				{
-					if (!occupiedCells.Add((x, y)))
-					
-						return false;
-					
-				}
+				if (!occupiedCells.Add((x, y)))
+					return false;
 			}
 		}
-
-		int BoundingAreas = (maxX - minX) * (maxY - minY);
-
-		return occupiedCells.Count == BoundingAreas;
 	}
 
+	int boundingArea = (maxX - minX) * (maxY - minY);
+
+	// Si el número de celdas ocupadas coincide con el área
+	// del rectángulo delimitador, no existen huecos.
+	return occupiedCells.Count == boundingArea;
+}
+
+	
 	public static bool HasExpectedTiles(
 		IReadOnlyList<AlgebraTile> tiles,
-		AlgebraLevel level
-	)
+		AlgebraLevel level)
 	{
-		int xSquaredCount = 0;
-		int xCount = 0;
-		int unitCount = 0;
+		int positiveXSquared = 0;
+		int negativeXSquared = 0;
+
+		int xSum = 0;
+		int unitSum = 0;
 
 		foreach (AlgebraTile tile in tiles)
 		{
 			switch (tile.Type)
 			{
 				case AlgebraTileType.XSquared:
-					xSquaredCount++;
+					positiveXSquared++;
 					break;
+
+				case AlgebraTileType.NegativeXSquared:
+					negativeXSquared++;
+					break;
+
 				case AlgebraTileType.X:
-					xCount++;
+				case AlgebraTileType.NegativeX:
+					xSum += tile.AreaSign;
 					break;
+
 				case AlgebraTileType.Unit:
-					unitCount++;
+					unitSum += tile.AreaSign;
 					break;
 			}
 		}
 
-		return xSquaredCount == level.ExpectedXSquared;
+		bool correctXSquared =
+			positiveXSquared == level.ExpectedXSquared &&
+			negativeXSquared == 0;
+
+		bool correctX = xSum == level.ExpectedX;
+
+		bool correctUnits = unitSum == level.ExpectedUnits;
+
+		return correctXSquared && correctX && correctUnits;
 	}
+
+	
+	private static bool HasCompatibleEdges(
+	IReadOnlyList<AlgebraTile> tiles)
+{
+	const float tolerance = 0.01f;
+
+	for (int i = 0; i < tiles.Count; i++)
+	{
+		for (int j = i + 1; j < tiles.Count; j++)
+		{
+			AlgebraTile first = tiles[i];
+			AlgebraTile second = tiles[j];
+
+			bool involvesUnit = first.Type == AlgebraTileType.Unit || second.Type == AlgebraTileType.Unit;
+
+			if (!involvesUnit)
+				continue;
+			
+			Rect2 a = new Rect2(first.Position, first.Size);
+			Rect2 b = new Rect2(second.Position, second.Size);
+
+			float verticalOverlap =
+				Math.Min(a.End.Y, b.End.Y) -
+				Math.Max(a.Position.Y, b.Position.Y);
+
+			float horizontalOverlap =
+				Math.Min(a.End.X, b.End.X) -
+				Math.Max(a.Position.X, b.Position.X);
+
+			// El borde derecho de A toca el izquierdo de B.
+			if (Math.Abs(a.End.X - b.Position.X) <= tolerance &&
+				verticalOverlap > tolerance)
+			{
+				if (GetEdgeSign(first, "Right") !=
+					GetEdgeSign(second, "Left"))
+				{
+					return false;
+				}
+			}
+
+			// El borde derecho de B toca el izquierdo de A.
+			if (Math.Abs(b.End.X - a.Position.X) <= tolerance &&
+				verticalOverlap > tolerance)
+			{
+				if (GetEdgeSign(second, "Right") !=
+					GetEdgeSign(first, "Left"))
+				{
+					return false;
+				}
+			}
+
+			// El borde inferior de A toca el superior de B.
+			if (Math.Abs(a.End.Y - b.Position.Y) <= tolerance &&
+				horizontalOverlap > tolerance)
+			{
+				if (GetEdgeSign(first, "Bottom") !=
+					GetEdgeSign(second, "Top"))
+				{
+					return false;
+				}
+			}
+
+			// El borde inferior de B toca el superior de A.
+			if (Math.Abs(b.End.Y - a.Position.Y) <= tolerance &&
+				horizontalOverlap > tolerance)
+			{
+				if (GetEdgeSign(second, "Bottom") !=
+					GetEdgeSign(first, "Top"))
+				{
+					return false;
+				}
+			}
+		}
+	}
+
+	return true;
+}
 
 	
 public static bool ValidateAlgebraicArrangement(
@@ -163,17 +256,22 @@ public static bool ValidateAlgebraicArrangement(
 	float unitSize,
 	Vector2 gridOrigin)
 {
-	const float tolerance = 0.001f;
-
 	if (tiles.Count == 0 || unitSize <= 0)
 		return false;
 
+	// 1. Check the expected pieces and their signs.
 	if (!HasExpectedTiles(tiles, level))
 		return false;
 
+	// 2. Check that pieces do not overlap.
 	if (HasOverlaps(tiles))
 		return false;
 
+	// 3. Check that touching edges have matching signs.
+	if (!HasCompatibleEdges(tiles))
+		return false;
+
+	// 4. Check that all pieces form a complete rectangle.
 	if (!FormsCompleteRectangle(tiles, unitSize, gridOrigin))
 		return false;
 
@@ -183,7 +281,8 @@ public static bool ValidateAlgebraicArrangement(
 
 	foreach (AlgebraTile tile in tiles)
 	{
-		if (tile.Type == AlgebraTileType.XSquared)
+		if (tile.Type == AlgebraTileType.XSquared ||
+			tile.Type == AlgebraTileType.NegativeXSquared)
 		{
 			square = tile;
 			squareCount++;
@@ -193,7 +292,7 @@ public static bool ValidateAlgebraicArrangement(
 	if (squareCount != 1)
 		return false;
 
-	// Convert all positions and sizes to grid-cell coordinates.
+	// Convert positions and sizes to grid-cell coordinates.
 	int ToCell(float value)
 	{
 		return (int)MathF.Round(value / unitSize);
@@ -242,18 +341,22 @@ public static bool ValidateAlgebraicArrangement(
 
 	foreach (AlgebraTile tile in tiles)
 	{
-		if (tile.Type == AlgebraTileType.XSquared)
+		// Ignore either type of x² tile.
+		if (tile.Type == AlgebraTileType.XSquared ||
+			tile.Type == AlgebraTileType.NegativeXSquared)
+		{
 			continue;
+		}
 
 		int x = ToCell(tile.Position.X - gridOrigin.X);
 		int y = ToCell(tile.Position.Y - gridOrigin.Y);
 		int width = (int)MathF.Round(tile.Size.X / unitSize);
 		int height = (int)MathF.Round(tile.Size.Y / unitSize);
 
-		if (tile.Type == AlgebraTileType.X)
+		// Positive and negative X tiles use the same geometry.
+		if (tile.Type == AlgebraTileType.X ||
+			tile.Type == AlgebraTileType.NegativeX)
 		{
-			// Horizontal x tiles belong in the strip beside
-			// the square's top or bottom edge.
 			bool horizontalStrip =
 				width == squareW &&
 				height == 1 &&
@@ -261,8 +364,6 @@ public static bool ValidateAlgebraicArrangement(
 				(y + height <= squareY ||
 				 y >= squareY + squareH);
 
-			// Vertical x tiles belong in the strip beside
-			// the square's left or right edge.
 			bool verticalStrip =
 				height == squareH &&
 				width == 1 &&
@@ -295,6 +396,30 @@ public static bool ValidateAlgebraicArrangement(
 }
 
 
+private static EdgeSign GetEdgeSign(
+	AlgebraTile tile,
+	string edge)
+{
+	// Las unidades utilizan el signo individual de cada borde.
+	if (tile.Type == AlgebraTileType.Unit)
+	{
+		return edge switch
+		{
+			"Top" => tile.Top,
+			"Bottom" => tile.Bottom,
+			"Left" => tile.Left,
+			"Right" => tile.Right,
+			_ => EdgeSign.Positive
+		};
+	}
+	
+	return tile.Type switch
+	{
+		AlgebraTileType.NegativeX => EdgeSign.Negative,
+		AlgebraTileType.NegativeXSquared => EdgeSign.Negative,
+		_ => EdgeSign.Positive
+	};
+}	
 	public static bool XSquaredTouchesCorner(IReadOnlyList<AlgebraTile> tiles)
 	{
 		AlgebraTile xSquared = null;

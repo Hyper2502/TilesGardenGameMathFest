@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bwcbjmnlndv1g"]
 
 [ext_resource type="Script" uid="uid://dl33crgukymdc" path="res://Main.cs" id="1_glv2v"]
+[ext_resource type="Script" uid="uid://3xkfcu2qt4sn" path="res://LoanDrawer.cs" id="2_r0du0"]
 [ext_resource type="Script" uid="uid://bmj8a8dh5yjr5" path="res://Board.cs" id="2_uu6xs"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_otslk"]
@@ -56,3 +57,52 @@ custom_minimum_size = Vector2(500, 400)
 layout_mode = 2
 size_flags_vertical = 3
 script = ExtResource("2_uu6xs")
+
+[node name="LoanDrawerRoot" type="Control" parent="." unique_id=284554847]
+layout_mode = 1
+offset_left = -184.0
+offset_top = 235.0
+offset_right = 36.0
+offset_bottom = 485.0
+size_flags_horizontal = 8
+size_flags_vertical = 0
+offset_transform_enabled = true
+script = ExtResource("2_r0du0")
+
+[node name="DrawerPanel" type="PanelContainer" parent="LoanDrawerRoot" unique_id=728356201]
+custom_minimum_size = Vector2(184, 250)
+layout_mode = 1
+anchors_preset = -1
+offset_right = 184.0
+offset_bottom = 250.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="LoanDrawerRoot/DrawerPanel" unique_id=1181557463]
+propagate_maximum_size = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LabelLoan" type="Label" parent="LoanDrawerRoot/DrawerPanel/VBoxContainer" unique_id=1264218766]
+layout_mode = 2
+text = "Loan"
+horizontal_alignment = 1
+
+[node name="LoanNegativeXButton" type="Button" parent="LoanDrawerRoot/DrawerPanel/VBoxContainer" unique_id=1089174287]
+layout_mode = 2
+text = "Loan X Negatives"
+
+[node name="LoanPositiveXButton" type="Button" parent="LoanDrawerRoot/DrawerPanel/VBoxContainer" unique_id=953342269]
+layout_mode = 2
+text = "Loan X Positves"
+
+[node name="DrawerTab" type="Button" parent="LoanDrawerRoot" unique_id=1873875245]
+custom_minimum_size = Vector2(36, 250)
+layout_mode = 1
+anchors_preset = -1
+offset_left = 184.0
+offset_right = 220.0
+offset_bottom = 250.0
+disabled = true
+action_mode = 0
+button_mask = 0
+text = "<<"
+autowrap_trim_flags = 192

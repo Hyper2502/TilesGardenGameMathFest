@@ -13,7 +13,9 @@ public partial class Board : Control
 	private AlgebraTile selectedTile = null;
 	private Vector2 dragOffset = Vector2.Zero;
 	private bool isDragging = false;
-
+	private Button resetLevelButton;
+	private Button loanPositiveXButton;
+	private Button loanNegativeXButton;
 	private Label expressionLabel;
 	private AlgebraLevel currentLevel;
 	private int currentLevelNumber = 1;
@@ -122,55 +124,107 @@ public partial class Board : Control
 		int xCount = currentLevel.ExpectedX;
 		int units = currentLevel.ExpectedUnits;
 
-		string xSquaredTerm = xSquared == 1
-			? "x²"
-			: $"{xSquared}x²";
+		string expression = xSquared switch
+		{
+			1 => "x²",
+			-1 => "-x²",
+			_ => $"{xSquared}x²"
+		};
 
-		string xTerm = xCount == 1
-			? "x"
-			: $"{xCount}x";
+		if (xCount > 0)
+		{
+			expression += xCount == 1
+				? " + x"
+				: $" + {xCount}x";
+		}
+		else if (xCount < 0)
+		{
+			expression += xCount == -1
+				? " - x"
+				: $" - {Math.Abs(xCount)}x";
+		}
 
-		return $"{xSquaredTerm} + {xTerm} + {units}";
+		if (units > 0)
+		{
+			expression += $" + {units}";
+		}
+		else if (units < 0)
+		{
+			expression += $" - {Math.Abs(units)}";
+		}
+
+		return expression;
 	}
-	private void GenerateTiles()
+	private void GenerateTiles(bool generateNewLevel = true)
 	{
 		tiles.Clear();
+		if(generateNewLevel || currentLevel == null)
+			currentLevel = LevelGenerator.GenerateLevel(currentLevelNumber);
 
-		currentLevel = LevelGenerator.GenerateLevel(currentLevelNumber);
-		
-		tiles.Add((new AlgebraTile(
-			AlgebraTileType.XSquared,
-			new Vector2(30,30),
+		// X²: siempre positiva porque nuestros niveles
+		// utilizan expresiones mónicas.
+		tiles.Add(TileSignFactory.CreatePositiveXSquared(
+			new Vector2(30, 30),
 			new Vector2(UNITSIZE * 3, UNITSIZE * 3)
-			)));
+		));
 
-		int xCount = currentLevel.ExpectedX;
+		// Piezas X
+		int xCount = currentLevel.XTileCount;
+
+		bool negativeX = currentLevel.ExpectedX < 0;
 
 		for (int i = 0; i < xCount; i++)
 		{
-			tiles.Add(new AlgebraTile(
-				AlgebraTileType.X,
-				new Vector2(190, 30 + i * UNITSIZE),
-				new Vector2(UNITSIZE * 3, UNITSIZE)));
+			Vector2 position = new Vector2(
+				190,
+				30 + i * UNITSIZE
+			);
+
+			Vector2 size = new Vector2(
+				UNITSIZE * 3,
+				UNITSIZE
+			);
+
+			AlgebraTile xTile = negativeX
+				? TileSignFactory.CreateNegativeX(position, size)
+				: TileSignFactory.CreatePositiveX(position, size);
+
+			tiles.Add(xTile);
 		}
 
-		int unitCount = currentLevel.ExpectedUnits;
+		// Unidades
+		int unitCount = currentLevel.UnitTileCount;
+
+		bool negativeUnits = currentLevel.ExpectedUnits < 0;
+
 		for (int i = 0; i < unitCount; i++)
 		{
-			tiles.Add(new AlgebraTile(
-				AlgebraTileType.Unit,
-				new Vector2(
-					350 + (i%5) * UNITSIZE,
-					30 + (i/5) * UNITSIZE),
-				new Vector2(UNITSIZE, UNITSIZE)));
+			Vector2 position = new Vector2(
+				350 + (i % 5) * UNITSIZE,
+				30 + (i / 5) * UNITSIZE
+			);
+
+			Vector2 size = new Vector2(
+				UNITSIZE,
+				UNITSIZE
+			);
+
+			AlgebraTile unitTile = negativeUnits
+				? TileSignFactory.CreateNegativeUnit(position, size)
+				: TileSignFactory.CreatePositiveUnit(position, size);
+
+			tiles.Add(unitTile);
 		}
-		
+
 		constructionValidated = false;
 		horizontalFactor = "";
 		verticalFactor = "";
+
 		GD.Print(BuildExpression());
+
 		expressionLabel.Text = BuildExpression();
 		instructionsLabel.Text = "Construye un rectangulo con las piezas proporcionadas.";
+
 		QueueRedraw();
 	}
 	private bool IsInsideBoard(Vector2 position, Vector2 tileSize)
@@ -233,7 +287,23 @@ public partial class Board : Control
 
 		nextLevelButton.Disabled = false;
 		QueueRedraw();
-	}	
+	}
+
+	private void OnResetButtonPressed()
+	{
+		GenerateTiles(false);
+
+		selectedTile = null;
+		isDragging = false;
+
+		constructionValidated = false;
+		horizontalFactor = "";
+		verticalFactor = "";
+
+		nextLevelButton.Disabled = true;
+
+		QueueRedraw();
+	}
 	public override void _UnhandledInput(InputEvent @event)
 	{
 		if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.R)
@@ -247,6 +317,15 @@ public partial class Board : Control
 		expressionLabel = GetNode<Label>("../ExpressionLabel");
 		instructionsLabel = GetNode<Label>("../InstructionsLabel");
 		nextLevelButton = GetNode<Button>("../Buttons/NextLevelButton");
+		resetLevelButton = GetNode<Button>("../Buttons/ResetButton");
+		loanPositiveXButton =
+			GetNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanPositiveXButton");
+
+		loanNegativeXButton =
+			GetNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanNegativeXButton");
+
+		loanPositiveXButton.Pressed += LoanPositiveX;
+		loanNegativeXButton.Pressed += LoanNegativeX;
 		GenerateTiles();
 		instructionsLabel.Text =
 			"Construye un rectángulo con las piezas proporcionadas.";
@@ -256,16 +335,67 @@ public partial class Board : Control
 
 		nextLevelButton.Pressed += GoToNextLevel;
 		nextLevelButton.Disabled = true;
+
+		resetLevelButton.Pressed += OnResetButtonPressed;
 		
 		GetNode<Button>("../Buttons/RotateButton").Pressed
 			+= RotateSelectedTile;
 
 		GetNode<Button>("../Buttons/CheckButton").Pressed
 			+= ValidateConstruction;
+		AlgebraLevel test = new AlgebraLevel(1, 1, 1);
 
+		GD.Print("X²: ", test.ExpectedXSquared);
+		GD.Print("X: ", test.ExpectedX);
+		GD.Print("Units: ", test.ExpectedUnits);
+
+		GD.Print("X pieces: ", test.XTileCount);
+		GD.Print("Unit pieces: ", test.UnitTileCount);
 		QueueRedraw();
 	}
 	
+	private void DrawTileEdges(AlgebraTile tile)
+	{
+		if (tile.Type != AlgebraTileType.Unit)
+			return;
+
+		float thickness = 5f;
+
+		Color positiveColor = Colors.LimeGreen;
+		Color negativeColor = Colors.Red;
+
+		// Top
+		DrawLine(
+			tile.Position,
+			new Vector2(tile.Position.X + tile.Size.X, tile.Position.Y),
+			tile.Top == EdgeSign.Positive ? positiveColor : negativeColor,
+			thickness
+		);
+
+		// Bottom
+		DrawLine(
+			new Vector2(tile.Position.X, tile.Position.Y + tile.Size.Y),
+			tile.Position + tile.Size,
+			tile.Bottom == EdgeSign.Positive ? positiveColor : negativeColor,
+			thickness
+		);
+
+		// Left
+		DrawLine(
+			tile.Position,
+			new Vector2(tile.Position.X, tile.Position.Y + tile.Size.Y),
+			tile.Left == EdgeSign.Positive ? positiveColor : negativeColor,
+			thickness
+		);
+
+		// Right
+		DrawLine(
+			new Vector2(tile.Position.X + tile.Size.X, tile.Position.Y),
+			tile.Position + tile.Size,
+			tile.Right == EdgeSign.Positive ? positiveColor : negativeColor,
+			thickness
+		);
+	}
 	
 	public override void _Draw()
 	{
@@ -277,8 +407,10 @@ public partial class Board : Control
 					Color color = tile.Type switch
 					{
 						AlgebraTileType.XSquared => Colors.CornflowerBlue,
+						AlgebraTileType.NegativeXSquared => Colors.BlueViolet,
 						AlgebraTileType.X => Colors.Orange,
-						AlgebraTileType.Unit => Colors.MediumSeaGreen, 
+						AlgebraTileType.NegativeX => Colors.Red,
+						AlgebraTileType.Unit => Colors.MediumSeaGreen,
 
 						_ => Colors.White
 					};
@@ -286,21 +418,29 @@ public partial class Board : Control
 						? Colors.Yellow
 						: Colors.White;
 					
+					// Dibujar el interior de la pieza
 					DrawRect(
 						new Rect2(tile.Position, tile.Size),
 						color
-						);
+					);
+
+// Dibujar los cuatro bordes según sus signos
+					DrawTileEdges(tile);
+
+// Dibujar el contorno exterior y la selección
 					DrawRect(
 						new Rect2(tile.Position, tile.Size),
 						borderColor,
 						false,
 						2f
-						);
+					);
 
 					string label = tile.Type switch
 					{
 						AlgebraTileType.XSquared => "x^2",
+						AlgebraTileType.NegativeXSquared => "-x^2",
 						AlgebraTileType.X => "x",
+						AlgebraTileType.NegativeX => "-x",
 						AlgebraTileType.Unit => "1",
 						_ => "?"
 					};
@@ -426,45 +566,175 @@ public partial class Board : Control
 		}
 	}
 
-	private bool TryCalculateFactors(out string horizontal, out string vertical)
+	
+private bool TryCalculateFactors(out string horizontal, out string vertical)
+{
+	horizontal = "";
+	vertical = "";
+
+	if (tiles.Count == 0)
+		return false;
+
+	float minX = float.MaxValue;
+	float minY = float.MaxValue;
+	float maxX = float.MinValue;
+	float maxY = float.MinValue;
+
+	foreach (AlgebraTile tile in tiles)
 	{
-		horizontal = "";
-		vertical = "";
-
-		if (tiles.Count == 0)
-		{
-			return false;
-		}
-
-
-		float minX = float.MaxValue;
-		float minY = float.MaxValue;
-		float maxX = float.MinValue;
-		float maxY = float.MinValue;
-
-		foreach (AlgebraTile tile in tiles)
-		{
-			minX = Math.Min(minX, tile.Position.X);
-			minY = Math.Min(minY, tile.Position.Y);
-
-			maxX = Math.Max(maxX, tile.Position.X + tile.Size.X);
-			maxY = Math.Max(maxY, tile.Position.Y + tile.Size.Y);
-		}
-
-		int width = (int)MathF.Round((maxX - minX) / UNITSIZE);
-		int height = (int)MathF.Round((maxY - minY) / UNITSIZE);
-
-		int horizontalConstant = width - 3;
-		int verticalConstant = height - 3;
-
-		if (horizontalConstant < 0 || verticalConstant < 0)
-		{
-			return false;
-		}
-
-		horizontal = horizontalConstant == 0 ? "x" : $"x + {horizontalConstant}";
-		vertical = verticalConstant == 0 ? "x" : $"x+{verticalConstant}";
-
-		return true;
+		minX = Math.Min(minX, tile.Position.X);
+		minY = Math.Min(minY, tile.Position.Y);
+		maxX = Math.Max(maxX, tile.Position.X + tile.Size.X);
+		maxY = Math.Max(maxY, tile.Position.Y + tile.Size.Y);
 	}
+
+	int width = (int)MathF.Round((maxX - minX) / UNITSIZE);
+	int height = (int)MathF.Round((maxY - minY) / UNITSIZE);
+
+	int horizontalConstant = width - 3;
+	int verticalConstant = height - 3;
+
+	if (horizontalConstant < 0 || verticalConstant < 0)
+		return false;
+
+	// Las piezas X verticales determinan el signo horizontal.
+	int horizontalSign = 1;
+
+	if (horizontalConstant > 0 &&
+		!TryGetXStripSign(true, out horizontalSign))
+		return false;
+
+	// Las piezas X horizontales determinan el signo vertical.
+	int verticalSign = 1;
+
+	if (verticalConstant > 0 &&
+		!TryGetXStripSign(false, out verticalSign))
+		return false;
+
+	horizontal = FormatFactor(horizontalConstant, horizontalSign);
+	vertical = FormatFactor(verticalConstant, verticalSign);
+
+	return true;
+}
+
+private bool TryGetXStripSign(bool verticalStrip, out int sign)
+{
+	sign = 1;
+	bool found = false;
+
+	foreach (AlgebraTile tile in tiles)
+	{
+		if (tile.Type != AlgebraTileType.X &&
+			tile.Type != AlgebraTileType.NegativeX)
+			continue;
+
+		bool isVertical = tile.Size.Y > tile.Size.X;
+
+		if (isVertical != verticalStrip)
+			continue;
+
+		int currentSign = tile.AreaSign;
+
+		if (!found)
+		{
+			sign = currentSign;
+			found = true;
+		}
+		else if (sign != currentSign)
+		{
+			// Las piezas de una misma franja tienen signos distintos.
+			return false;
+		}
+	}
+
+	return found;
+}
+
+private string FormatFactor(int constant, int sign)
+{
+	if (constant == 0)
+		return "x";
+
+	return sign < 0
+		? $"x - {constant}"
+		: $"x + {constant}";
+}
+
+
+
+private void LoanPositiveX()
+{
+	CreateLoanedX(false);
+}
+
+private void LoanNegativeX()
+{
+	CreateLoanedX(true);
+}
+
+private void CreateLoanedX(bool negative)
+{
+	Vector2 size = new Vector2(UNITSIZE * 3, UNITSIZE);
+
+	if (!TryFindFreePosition(size, out Vector2 position))
+	{
+		instructionsLabel.Text =
+			"No hay espacio libre para colocar otra pieza.";
+
+		return;
+	}
+
+	AlgebraTile tile = negative
+		? TileSignFactory.CreateNegativeX(position, size)
+		: TileSignFactory.CreatePositiveX(position, size);
+
+	tile.IsLoaned = true;
+
+	tiles.Add(tile);
+
+	constructionValidated = false;
+	horizontalFactor = "";
+	verticalFactor = "";
+
+	nextLevelButton.Disabled = true;
+
+	instructionsLabel.Text = negative
+		? "Has solicitado una pieza -x."
+		: "Has solicitado una pieza +x.";
+
+	QueueRedraw();
+}
+
+private bool TryFindFreePosition(
+	Vector2 tileSize,
+	out Vector2 freePosition)
+{
+	const float origin = 30f;
+	const float margin = 10f;
+
+	freePosition = Vector2.Zero;
+
+	float maxX = Size.X - tileSize.X;
+	float maxY = Size.Y - tileSize.Y;
+
+	for (float y = origin; y <= maxY; y += UNITSIZE)
+	{
+		for (float x = origin; x <= maxX; x += UNITSIZE)
+		{
+			Vector2 candidate = new Vector2(x, y);
+
+			if (!CanPlaceTile(null, candidate, tileSize))
+				continue;
+
+			if (!IsInsideBoard(candidate, tileSize))
+				continue;
+
+			freePosition = candidate;
+			return true;
+		}
+	}
+
+		return false;
+	}
+
 }
