@@ -1,0 +1,122 @@
+[gd_scene format=3 uid="uid://xpkhwpp8vo13"]
+
+[ext_resource type="Theme" uid="uid://bxegwq7wrtkd8" path="res://WarmPastureTheme.tres" id="1_h7a2f"]
+[ext_resource type="Script" uid="uid://bx2aqq0cxw6wa" path="res://MainMenu.cs" id="2_qoqlk"]
+[ext_resource type="PackedScene" uid="uid://cgkokgpj62jda" path="res://DialogueBox.tscn" id="3_iwfq2"]
+[ext_resource type="Script" path="res://BiomeController.cs" id="4_biome"]
+
+[node name="MainMenu" type="Control" unique_id=1512990882]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_h7a2f")
+script = ExtResource("2_qoqlk")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=472320977]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.53333336, 0.654902, 0.49411765, 1)
+
+[node name="BiomeTexture" type="TextureRect" parent="." unique_id=112233441]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="VignetteTop" type="ColorRect" parent="." unique_id=112233499]
+layout_mode = 0
+anchor_right = 1.0
+offset_bottom = 215.0
+mouse_filter = 2
+color = Color(0.08, 0.06, 0.04, 0.25)
+
+[node name="HeroTitleGroup" type="VBoxContainer" parent="." unique_id=112233443]
+layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -380.0
+offset_top = 42.0
+offset_right = 380.0
+offset_bottom = 198.0
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="HeroTitleGroup" unique_id=1425193499]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_colors/font_shadow_color = Color(0.08, 0.04, 0.02, 0.78)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.06, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 6
+theme_override_constants/outline_size = 14
+theme_override_constants/shadow_outline_size = 6
+theme_override_font_sizes/font_size = 68
+text = "TILES GARDEN"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="HeroTitleGroup" unique_id=1425193500]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_colors/font_shadow_color = Color(0.08, 0.04, 0.02, 0.65)
+theme_override_colors/font_outline_color = Color(0.22, 0.12, 0.06, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 19
+text = "Math Fest Fall 2026 Edition"
+horizontal_alignment = 1
+
+[node name="MenuButtonsList" type="VBoxContainer" parent="." unique_id=104417641]
+layout_mode = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -162.0
+offset_top = -26.0
+offset_right = 162.0
+offset_bottom = 218.0
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="StoryButton" type="Button" parent="MenuButtonsList" unique_id=2028064997]
+custom_minimum_size = Vector2(324, 40)
+layout_mode = 2
+text = "Continuar cosecha (nivel 1/30)"
+
+[node name="MapButton" type="Button" parent="MenuButtonsList" unique_id=112233449]
+custom_minimum_size = Vector2(324, 40)
+layout_mode = 2
+text = "Mapa de las 6 estaciones"
+
+[node name="EndlessButton" type="Button" parent="MenuButtonsList" unique_id=425662027]
+custom_minimum_size = Vector2(324, 40)
+layout_mode = 2
+text = "Modo infinito (noche de cosecha)"
+
+[node name="NotebookButton" type="Button" parent="MenuButtonsList" unique_id=407843921]
+custom_minimum_size = Vector2(324, 40)
+layout_mode = 2
+text = "Cuaderno de kiwi (reglas)"
+
+[node name="QuitButton" type="Button" parent="MenuButtonsList" unique_id=1093309509]
+custom_minimum_size = Vector2(324, 40)
+layout_mode = 2
+text = "Salir del huerto"
+
+[node name="BiomeController" type="Node" parent="." unique_id=112233451]
+script = ExtResource("4_biome")
+
+[node name="DialogueBox" parent="." unique_id=985850258 instance=ExtResource("3_iwfq2")]
+visible = false
+layout_mode = 1
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="BgmPlayer" type="AudioStreamPlayer" parent="." unique_id=334847444]

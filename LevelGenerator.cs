@@ -5,10 +5,36 @@ public partial class LevelGenerator : Node
 {
 	public static AlgebraLevel GenerateLevel(int levelNumber)
 	{
-		levelNumber = (int)MathF.Max(1, levelNumber);
+		levelNumber = Math.Max(1, levelNumber);
 
-		int maxFactor = 2 + (levelNumber - 1) / 3;
-		maxFactor = (int)MathF.Min(maxFactor, 100);
+		int alpha = 1;
+		int beta = 1;
+
+		// Graduación ponderada O(1) para polinomios no mónicos (ax² + bx + c, a > 0):
+		// Niveles 1-5: 100% mónicos | Niveles 6-15: 25% a=2 | Niveles 16+: 35% a∈{2,3}, 15% a=4.
+		int roll = GD.RandRange(1, 100);
+		if (levelNumber >= 6 && levelNumber <= 15)
+		{
+			if (roll <= 25)
+				alpha = 2;
+		}
+		else if (levelNumber >= 16)
+		{
+			if (roll <= 35)
+			{
+				alpha = GD.RandRange(2, 3);
+			}
+			else if (roll <= 50)
+			{
+				alpha = 2;
+				beta = 2;
+			}
+		}
+
+		bool isNonMonic = alpha * beta > 1;
+		int maxFactor = isNonMonic
+			? 2
+			: Math.Min(2 + (levelNumber - 1) / 3, 4);
 
 		int factorA;
 		int factorB;
@@ -27,32 +53,13 @@ public partial class LevelGenerator : Node
 			factorA = GD.RandRange(1, maxFactor) * sign;
 			factorB = GD.RandRange(1, maxFactor) * sign;
 		}
-		else if (levelNumber <= 9)
-		{
-			// Niveles 7-9: también permitimos factores mixtos
-			factorA = GD.RandRange(1, maxFactor);
-			factorB = GD.RandRange(1, maxFactor);
-
-			if (GD.RandRange(0, 1) == 0)
-				factorA *= -1;
-
-			if (GD.RandRange(0, 1) == 0)
-				factorB *= -1;
-		}
 		else
 		{
-			// Nivel 10 en adelante: todas las combinaciones
-			factorA = GD.RandRange(-maxFactor, maxFactor);
-			factorB = GD.RandRange(-maxFactor, maxFactor);
-
-			// Evitar factores cero
-			if (factorA == 0)
-				factorA = 1;
-
-			if (factorB == 0)
-				factorB = 1;
+			// Niveles 7 en adelante: factores con signos independientes (no nulos)
+			factorA = GD.RandRange(1, maxFactor) * (GD.RandRange(0, 1) == 0 ? 1 : -1);
+			factorB = GD.RandRange(1, maxFactor) * (GD.RandRange(0, 1) == 0 ? 1 : -1);
 		}
 
-		return new AlgebraLevel(levelNumber, factorA, factorB);
+		return new AlgebraLevel(levelNumber, alpha, beta, factorA, factorB);
 	}
 }

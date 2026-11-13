@@ -1,0 +1,142 @@
+[gd_scene format=3 uid="uid://cgkokgpj62jda"]
+
+[ext_resource type="Theme" uid="uid://bxegwq7wrtkd8" path="res://WarmPastureTheme.tres" id="1_drog7"]
+[ext_resource type="Script" uid="uid://blwajadhggu7d" path="res://DialogueBox.cs" id="1_k4804"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_drog7"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 0.99215686, 0.9764706, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 5
+border_color = Color(0.82, 0.72, 0.60, 1)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_right = 22
+corner_radius_bottom_left = 22
+corner_detail = 5
+shadow_color = Color(0.22745098, 0.15686275, 0.105882354, 0.18)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_xetfl"]
+content_margin_left = 20.0
+content_margin_top = 6.0
+content_margin_right = 20.0
+content_margin_bottom = 6.0
+bg_color = Color(0.7764706, 0.54509807, 0.34901962, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.5529412, 0.35686275, 0.20784314, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+corner_detail = 5
+shadow_color = Color(0.22745098, 0.15686275, 0.105882354, 0.14)
+shadow_size = 6
+
+[node name="DialogueBox" type="Control" unique_id=985850258]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+focus_mode = 2
+mouse_filter = 0
+theme = ExtResource("1_drog7")
+script = ExtResource("1_k4804")
+
+[node name="BlipPlayer" type="AudioStreamPlayer" parent="." unique_id=127874950]
+
+[node name="Dimmer" type="ColorRect" parent="." unique_id=1206924748]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.16862746, 0.11764706, 0.08627451, 0.42)
+
+[node name="Frame" type="Control" parent="." unique_id=1748640007]
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -380.0
+offset_top = -232.0
+offset_right = 380.0
+offset_bottom = -20.0
+mouse_filter = 2
+
+[node name="TextPanel" type="PanelContainer" parent="Frame" unique_id=1280842181]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 20.0
+offset_right = 720.0
+offset_bottom = 206.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_drog7")
+
+[node name="Margin" type="MarginContainer" parent="Frame/TextPanel" unique_id=1377221092]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 96
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 26
+
+[node name="Body" type="RichTextLabel" parent="Frame/TextPanel/Margin" unique_id=720241692]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.2901961, 0.23137255, 0.19607843, 1)
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "¡Hola! Para que el riego fluya, las zanahorias y el maíz deben formar un [b]rectángulo perfecto[/b]."
+scroll_active = false
+
+[node name="Portrait" type="TextureRect" parent="Frame" unique_id=1444077912]
+layout_mode = 0
+offset_left = -56.0
+offset_top = -18.0
+offset_right = 132.0
+offset_bottom = 206.0
+pivot_offset = Vector2(94, 200)
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="NamePlate" type="PanelContainer" parent="Frame" unique_id=645753533]
+layout_mode = 0
+offset_left = 128.0
+offset_right = 296.0
+offset_bottom = 40.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_xetfl")
+
+[node name="NameLabel" type="Label" parent="Frame/NamePlate" unique_id=2089117371]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.99215686, 0.9764706, 1)
+theme_override_font_sizes/font_size = 18
+text = "Kiwi"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ContinueIndicator" type="Label" parent="Frame" unique_id=516215024]
+layout_mode = 0
+offset_left = 486.0
+offset_top = 170.0
+offset_right = 698.0
+offset_bottom = 198.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.7764706, 0.54509807, 0.34901962, 1)
+theme_override_font_sizes/font_size = 15
+text = "Siguiente [Enter / Clic]"
+horizontal_alignment = 2
