@@ -3,10 +3,73 @@ using System;
 using System.Collections.Generic;
 using Vector2 = Godot.Vector2;
 
+public readonly record struct BoardTelemetry(
+	int CurXSquared,
+	int ExpXSquared,
+	int CurX,
+	int ExpX,
+	int CurUnits,
+	int ExpUnits,
+	int NetLoanBalance,
+	bool HasLoanedTiles,
+	bool NoOverlaps,
+	bool EdgesCompatible,
+	bool X2BlockValid,
+	bool RectangleComplete,
+	bool IsValidated,
+	bool IsReadyForHarvest);
+
 public partial class Board : Control
 {
-	private const float UNITSIZE = 40f;
-	private const float MIN_BOARD_PADDING = 30f;
+	public event Action<BoardTelemetry> TelemetryChanged;
+
+	private const float UNITSIZE = 50f;
+	private const float MIN_BOARD_PADDING = 14f;
+
+	private sealed class TileVisualAnim
+	{
+		public float SpawnDelay;
+		public float SpawnElapsed;
+		public float SpawnDuration = 0.20f;
+		public float BounceElapsed = -999f;
+		public float BounceDuration = 0.24f;
+		public float VisualAngleRad;
+		public float HoverLift;
+		public float BreezePhase;
+	}
+
+	private struct GridRipple
+	{
+		public bool Active;
+		public Rect2 Rect;
+		public Color Color;
+		public float Elapsed;
+		public float Duration;
+	}
+
+	private struct BoardMote
+	{
+		public bool Active;
+		public Vector2 Pos;
+		public Vector2 Vel;
+		public Color Color;
+		public float Radius;
+		public float Elapsed;
+		public float Duration;
+	}
+
+	private readonly Dictionary<AlgebraTile, TileVisualAnim> _tileAnims = new();
+	private readonly GridRipple[] _ripples = new GridRipple[12];
+	private int _rippleCursor = 0;
+	private readonly BoardMote[] _motes = new BoardMote[48];
+	private int _moteCursor = 0;
+	private readonly Vector2[] _sunbeamPoly = new Vector2[4];
+	private float _animClock = 0f;
+	private float _dragVelX = 0f;
+	private Rect2 _lastGridRect;
+	private bool _hasUserMovedTiles = false;
+	private AlgebraTile _hoveredTile = null;
+	private Vector2I _hoveredCell = new(-1, -1);
 
 	private Button nextLevelButton;
 	private readonly List<AlgebraTile> tiles = new();
@@ -62,7 +125,67 @@ public partial class Board : Control
 		float gridW = cols * UNITSIZE;
 		float gridH = rows * UNITSIZE;
 
-		return new Rect2(new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING), new Vector2(gridW, gridH));
+		float originX = MathF.Floor((Size.X - gridW) * 0.5f);
+		float originY = MathF.Floor((Size.Y - gridH) * 0.5f);
+
+		float fracX = (originX % UNITSIZE) / UNITSIZE;
+		if (MathF.Abs(fracX - 0.5f) < 0.04f)
+			originX += 1f;
+
+		float fracY = (originY % UNITSIZE) / UNITSIZE;
+		if (MathF.Abs(fracY - 0.5f) < 0.04f)
+			originY += 1f;
+
+		return new Rect2(new Vector2(originX, originY), new Vector2(gridW, gridH));
+	}
+
+	private TileVisualAnim GetOrCreateAnim(AlgebraTile tile, float spawnDelay = 0f, bool startPoppedIn = false)
+	{
+		if (!_tileAnims.TryGetValue(tile, out TileVisualAnim anim))
+		{
+			anim = new TileVisualAnim
+			{
+				SpawnDelay = spawnDelay,
+				SpawnElapsed = startPoppedIn ? (spawnDelay + 0.30f) : 0f,
+				BreezePhase = ((_tileAnims.Count * 1.618f) % Mathf.Tau)
+			};
+			_tileAnims[tile] = anim;
+		}
+		return anim;
+	}
+
+	private void SpawnGridRipple(Rect2 rect, Color color, float duration = 0.34f)
+	{
+		_ripples[_rippleCursor] = new GridRipple
+		{
+			Active = true,
+			Rect = rect,
+			Color = color,
+			Elapsed = 0f,
+			Duration = duration
+		};
+		_rippleCursor = (_rippleCursor + 1) % _ripples.Length;
+	}
+
+	private void SpawnMoteBurst(Vector2 origin, Color color, int count, float minSpeed = 18f, float maxSpeed = 58f, float baseRadius = 3.0f)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			float angle = (float)GD.RandRange(0.0, Mathf.Tau);
+			float speed = (float)GD.RandRange(minSpeed, maxSpeed);
+			Vector2 jitter = new((float)GD.RandRange(-10.0, 10.0), (float)GD.RandRange(-8.0, 8.0));
+			_motes[_moteCursor] = new BoardMote
+			{
+				Active = true,
+				Pos = origin + jitter,
+				Vel = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * speed + new Vector2(0f, -14f),
+				Color = color,
+				Radius = baseRadius * (float)GD.RandRange(0.75, 1.35),
+				Elapsed = 0f,
+				Duration = (float)GD.RandRange(0.32, 0.52)
+			};
+			_moteCursor = (_moteCursor + 1) % _motes.Length;
+		}
 	}
 
 	private Rect2 GetMarqueeRect()
@@ -78,17 +201,167 @@ public partial class Board : Control
 
 	public override void _Process(double delta)
 	{
-		if (selectedTile != null || selectedTiles.Count > 0 || isBoxSelecting)
+		float dt = (float)delta;
+		_animClock += dt;
+		_dragVelX = Mathf.Lerp(_dragVelX, 0f, MathF.Min(1f, dt * 14f));
+
+		foreach (AlgebraTile tile in tiles)
 		{
-			QueueRedraw();
+			TileVisualAnim anim = GetOrCreateAnim(tile, startPoppedIn: true);
+			if (anim.SpawnElapsed < anim.SpawnDelay + anim.SpawnDuration)
+				anim.SpawnElapsed += dt;
+
+			if (anim.BounceElapsed > -50.0f && anim.BounceElapsed < anim.BounceDuration)
+			{
+				anim.BounceElapsed += dt;
+				if (anim.BounceElapsed >= anim.BounceDuration)
+					anim.BounceElapsed = -999f;
+			}
+
+			bool isThisFloating = (isFloating && tile == selectedTile) || (isFloatingGroup && selectedTiles.Contains(tile));
+			float targetAngle = isThisFloating ? Mathf.Clamp(_dragVelX * 0.00018f, -0.075f, 0.075f) : 0f;
+			anim.VisualAngleRad = Mathf.Lerp(anim.VisualAngleRad, targetAngle, MathF.Min(1f, dt * 20f));
+			if (MathF.Abs(anim.VisualAngleRad) < 0.0008f && targetAngle == 0f)
+				anim.VisualAngleRad = 0f;
+
+			float targetHover = (!isFloating && !isFloatingGroup && !isBoxSelecting && tile == _hoveredTile) ? 1f : 0f;
+			anim.HoverLift = Mathf.Lerp(anim.HoverLift, targetHover, MathF.Min(1f, dt * 16f));
 		}
+
+		for (int i = 0; i < _ripples.Length; i++)
+		{
+			if (!_ripples[i].Active)
+				continue;
+			_ripples[i].Elapsed += dt;
+			if (_ripples[i].Elapsed >= _ripples[i].Duration)
+				_ripples[i].Active = false;
+		}
+
+		for (int i = 0; i < _motes.Length; i++)
+		{
+			if (!_motes[i].Active)
+				continue;
+			_motes[i].Elapsed += dt;
+			if (_motes[i].Elapsed >= _motes[i].Duration)
+			{
+				_motes[i].Active = false;
+				continue;
+			}
+			_motes[i].Pos += _motes[i].Vel * dt;
+			_motes[i].Vel *= MathF.Max(0f, 1f - 3.2f * dt);
+		}
+
+		QueueRedraw();
+	}
+
+	private void OnBoardResized()
+	{
+		Rect2 newGrid = GetGridRect();
+		if (_lastGridRect.Size == Vector2.Zero)
+		{
+			_lastGridRect = newGrid;
+			return;
+		}
+
+		Vector2 delta = newGrid.Position - _lastGridRect.Position;
+		bool sizeChanged = _lastGridRect.Size != newGrid.Size;
+		if (delta.LengthSquared() < 0.25f && !sizeChanged)
+			return;
+
+		if (!_hasUserMovedTiles && !constructionValidated && netLoanBalance == 0 && !tiles.Exists(t => t.IsLoaned))
+		{
+			_lastGridRect = newGrid;
+			GenerateTiles(generateNewLevel: false);
+			return;
+		}
+
+		if (delta.LengthSquared() >= 0.25f)
+		{
+			foreach (AlgebraTile tile in tiles)
+				tile.Position = ClampToBoard(SnapToGrid(tile.Position + delta), tile.Size);
+
+			foreach (AlgebraTile key in selectedTiles)
+			{
+				if (groupFloatingOrigins.TryGetValue(key, out Vector2 orig))
+					groupFloatingOrigins[key] = ClampToBoard(SnapToGrid(orig + delta), key.Size);
+			}
+
+			floatingOrigin = SnapToGrid(floatingOrigin + delta);
+			validatedBounds.Position += delta;
+		}
+
+		_lastGridRect = newGrid;
+		EmitTelemetry();
+		QueueRedraw();
 	}
 
 	public void ActivateHologramBlueprint()
 	{
 		showHologramBlueprint = true;
 		SetNeutralBanner("Guía de Kiwi activada: rellena la silueta punteada verde sin dejar huecos.");
+		AudioManager.PlaySfx("sfx_hint_hologram", 0.02f);
 		QueueRedraw();
+	}
+
+	public void EmitTelemetry()
+	{
+		if (currentLevel == null)
+			return;
+
+		int curX2 = 0;
+		int curX = 0;
+		int curUnits = 0;
+		bool hasLoaned = false;
+
+		foreach (AlgebraTile t in tiles)
+		{
+			switch (t.Type)
+			{
+				case AlgebraTileType.XSquared:
+					curX2++;
+					break;
+				case AlgebraTileType.NegativeXSquared:
+					curX2--;
+					break;
+				case AlgebraTileType.X:
+				case AlgebraTileType.NegativeX:
+					curX += t.AreaSign;
+					break;
+				case AlgebraTileType.Unit:
+					curUnits += t.AreaSign;
+					break;
+			}
+			if (t.IsLoaned)
+				hasLoaned = true;
+		}
+
+		Vector2 gridOrigin = GetGridRect().Position;
+		bool noOverlaps = tiles.Count > 0 && !GeometryValidator.HasOverlaps(tiles);
+		bool edgesCompat = tiles.Count > 0 && GeometryValidator.HasCompatibleEdges(tiles);
+		bool x2CompactAndCorner = tiles.Count > 0 &&
+								  GeometryValidator.IsXSquaredBlockCompact(tiles, UNITSIZE) &&
+								  GeometryValidator.XSquaredTouchesCorner(tiles);
+		bool rectComplete = tiles.Count > 0 &&
+							GeometryValidator.FormsCompleteRectangle(tiles, UNITSIZE, gridOrigin) &&
+							GeometryValidator.HasExpectedTiles(tiles, currentLevel);
+		bool ready = noOverlaps && edgesCompat && rectComplete &&
+					 GeometryValidator.ValidateAlgebraicArrangement(tiles, currentLevel, UNITSIZE, gridOrigin);
+
+		TelemetryChanged?.Invoke(new BoardTelemetry(
+			CurXSquared: curX2,
+			ExpXSquared: currentLevel.ExpectedXSquared,
+			CurX: curX,
+			ExpX: currentLevel.ExpectedX,
+			CurUnits: curUnits,
+			ExpUnits: currentLevel.ExpectedUnits,
+			NetLoanBalance: netLoanBalance,
+			HasLoanedTiles: hasLoaned,
+			NoOverlaps: noOverlaps,
+			EdgesCompatible: edgesCompat,
+			X2BlockValid: x2CompactAndCorner,
+			RectangleComplete: rectComplete,
+			IsValidated: constructionValidated,
+			IsReadyForHarvest: ready));
 	}
 
 	private void InitializeGuidedTutorialForCurrentLevel()
@@ -116,11 +389,12 @@ public partial class Board : Control
 		if (tiles.Count == 0 || currentLevel == null)
 			return false;
 
+		Vector2 gridOrigin = GetGridRect().Position;
 		return !GeometryValidator.HasOverlaps(tiles) &&
 			   GeometryValidator.HasExpectedTiles(tiles, currentLevel) &&
 			   GeometryValidator.HasCompatibleEdges(tiles) &&
-			   GeometryValidator.FormsCompleteRectangle(tiles, UNITSIZE, new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING)) &&
-			   GeometryValidator.ValidateAlgebraicArrangement(tiles, currentLevel, UNITSIZE, new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING));
+			   GeometryValidator.FormsCompleteRectangle(tiles, UNITSIZE, gridOrigin) &&
+			   GeometryValidator.ValidateAlgebraicArrangement(tiles, currentLevel, UNITSIZE, gridOrigin);
 	}
 
 	private void RefreshGuidedTutorialBanner()
@@ -148,7 +422,7 @@ public partial class Board : Control
 
 			case 16:
 				if (tutorialStep == 1)
-					SetLoanBanner("Guía Paso 1/3: Como hay unidades negativas (-1), abre la pestaña morada Trueque (>) a la izquierda y pide un Par Nulo (+x / -x).");
+					SetLoanBanner("Guía Paso 1/3: Como hay unidades negativas (-1), pide un Par Nulo (+x / -x) en el Puesto de Trueque a la derecha.");
 				else if (tutorialStep == 2)
 					SetLoanBanner("Guía Paso 2/3: Agrupa las barras +x en un lado de +x² y la barra -x en el otro lado.");
 				else if (tutorialStep == 3)
@@ -212,7 +486,7 @@ public partial class Board : Control
 	}
 
 	private bool IsDialogueActive() =>
-		GetNodeOrNull<DialogueBox>("../../DialogueBox")?.IsActive == true;
+		ResolveUiNode<DialogueBox>("../../../DialogueBox", "DialogueBox")?.IsActive == true;
 
 	private string BuildHeaderText()
 	{
@@ -255,11 +529,13 @@ public partial class Board : Control
 		{
 			SetSuccessBanner("¡Felicidades! Has completado los 30 niveles del Modo Historia.");
 			nextLevelButton.Disabled = true;
+			AudioManager.PlaySfx("sfx_campaign_finale", 0.01f);
 			return;
 		}
 
+		AudioManager.PlayRandomVariant("sfx_next_level", 2, 0.008f);
 		currentLevelNumber = GameManager.CurrentLevelNumber;
-		GetNodeOrNull<BiomeController>("../../BiomeController")
+		ResolveUiNode<BiomeController>("../../../BiomeController", "BiomeController")
 			?.ApplyForLevel(GameManager.CurrentMode, currentLevelNumber);
 		GenerateTiles();
 		expressionLabel.Text = BuildHeaderText();
@@ -268,7 +544,7 @@ public partial class Board : Control
 		if (tutorialStep <= 0)
 			showHologramBlueprint = false;
 
-		if (GetNodeOrNull<DialogueBox>("../../DialogueBox") is DialogueBox dialogue &&
+		if (ResolveUiNode<DialogueBox>("../../../DialogueBox", "DialogueBox") is DialogueBox dialogue &&
 			GameManager.TryGetStoryDialogue(currentLevelNumber, out DialogueLine[] lines))
 		{
 			dialogue.Play(lines, cinematic: true);
@@ -291,6 +567,48 @@ public partial class Board : Control
 		int cols = (int)MathF.Round(gridRect.Size.X / UNITSIZE);
 		int rows = (int)MathF.Round(gridRect.Size.Y / UNITSIZE);
 
+		// Celda bajo el puntero (respuesta táctil sutil de la cuadrícula)
+		if (!isBoxSelecting && !IsDialogueActive() &&
+			_hoveredCell.X >= 0 && _hoveredCell.X < cols &&
+			_hoveredCell.Y >= 0 && _hoveredCell.Y < rows)
+		{
+			Rect2 cellRect = new Rect2(
+				gridRect.Position.X + _hoveredCell.X * UNITSIZE,
+				gridRect.Position.Y + _hoveredCell.Y * UNITSIZE,
+				UNITSIZE,
+				UNITSIZE);
+			DrawRect(cellRect, new Color(0.86f, 0.72f, 0.42f, 0.075f));
+		}
+
+		// Haz de luz solar diagonal lento y sutil sobre el pergamino
+		float beamPhase = (_animClock % 9.0f) / 9.0f;
+		float beamAlpha = 0.042f * MathF.Sin(beamPhase * Mathf.Pi);
+		if (beamAlpha > 0.002f)
+		{
+			float spanW = gridRect.Size.X + 260f;
+			float centerX = gridRect.Position.X - 130f + beamPhase * spanW;
+			float halfW = 72f;
+			float skew = 95f;
+			float topY = gridRect.Position.Y;
+			float botY = gridRect.End.Y;
+			float minX = gridRect.Position.X;
+			float maxX = gridRect.End.X;
+
+			float tx0 = Mathf.Clamp(centerX - halfW, minX, maxX);
+			float tx1 = Mathf.Clamp(centerX + halfW, minX, maxX);
+			float bx1 = Mathf.Clamp(centerX + halfW - skew, minX, maxX);
+			float bx0 = Mathf.Clamp(centerX - halfW - skew, minX, maxX);
+
+			if (tx1 > tx0 || bx1 > bx0)
+			{
+				_sunbeamPoly[0] = new Vector2(tx0, topY);
+				_sunbeamPoly[1] = new Vector2(tx1, topY);
+				_sunbeamPoly[2] = new Vector2(bx1, botY);
+				_sunbeamPoly[3] = new Vector2(bx0, botY);
+				DrawColoredPolygon(_sunbeamPoly, new Color(1.0f, 0.97f, 0.84f, beamAlpha));
+			}
+		}
+
 		for (int c = 0; c <= cols; c++)
 		{
 			float x = gridRect.Position.X + c * UNITSIZE;
@@ -309,8 +627,9 @@ public partial class Board : Control
 
 	private Vector2 SnapToGrid(Vector2 position)
 	{
-		float snappedX = MIN_BOARD_PADDING + MathF.Round((position.X - MIN_BOARD_PADDING) / UNITSIZE) * UNITSIZE;
-		float snappedY = MIN_BOARD_PADDING + MathF.Round((position.Y - MIN_BOARD_PADDING) / UNITSIZE) * UNITSIZE;
+		Vector2 origin = GetGridRect().Position;
+		float snappedX = origin.X + MathF.Round((position.X - origin.X) / UNITSIZE) * UNITSIZE;
+		float snappedY = origin.Y + MathF.Round((position.Y - origin.Y) / UNITSIZE) * UNITSIZE;
 		return new Vector2(snappedX, snappedY);
 	}
 
@@ -382,6 +701,102 @@ public partial class Board : Control
 		return true;
 	}
 
+	private readonly List<AlgebraTile> _singlePlacementScratch = new(1);
+
+	private bool CheckPlacementHasGoodSnap(IReadOnlyList<AlgebraTile> placedTiles, out Vector2 fxPoint)
+	{
+		fxPoint = placedTiles.Count > 0 ? placedTiles[0].Position + placedTiles[0].Size * 0.5f : Vector2.Zero;
+		if (tiles.Count == 0 || GeometryValidator.HasOverlaps(tiles) || !GeometryValidator.HasCompatibleEdges(tiles))
+			return false;
+
+		bool bpActive = showHologramBlueprint && currentLevel != null;
+		Rect2 bp = bpActive ? ComputeHologramBlueprintRect().Grow(1.5f) : default;
+
+		foreach (AlgebraTile tile in placedTiles)
+		{
+			Rect2 tRect = new(tile.Position, tile.Size);
+			bool tileIsX = tile.Type == AlgebraTileType.X || tile.Type == AlgebraTileType.NegativeX;
+
+			foreach (AlgebraTile other in tiles)
+			{
+				if (other == tile)
+					continue;
+
+				Rect2 oRect = new(other.Position, other.Size);
+				float ovY = MathF.Min(tRect.End.Y, oRect.End.Y) - MathF.Max(tRect.Position.Y, oRect.Position.Y);
+				float ovX = MathF.Min(tRect.End.X, oRect.End.X) - MathF.Max(tRect.Position.X, oRect.Position.X);
+
+				bool touchesRight = ovY > 4f && MathF.Abs(tRect.End.X - oRect.Position.X) <= 1.5f;
+				bool touchesLeft = ovY > 4f && MathF.Abs(oRect.End.X - tRect.Position.X) <= 1.5f;
+				bool touchesBottom = ovX > 4f && MathF.Abs(tRect.End.Y - oRect.Position.Y) <= 1.5f;
+				bool touchesTop = ovX > 4f && MathF.Abs(oRect.End.Y - tRect.Position.Y) <= 1.5f;
+
+				if (!touchesRight && !touchesLeft && !touchesBottom && !touchesTop)
+					continue;
+
+				bool otherIsX = other.Type == AlgebraTileType.X || other.Type == AlgebraTileType.NegativeX;
+				if (tileIsX && otherIsX)
+				{
+					bool sameAxis = (tile.Size.Y > tile.Size.X) == (other.Size.Y > other.Size.X);
+					if (sameAxis && tile.AreaSign != other.AreaSign)
+						continue;
+				}
+
+				if (touchesRight)
+					fxPoint = new Vector2(tRect.End.X, (MathF.Max(tRect.Position.Y, oRect.Position.Y) + MathF.Min(tRect.End.Y, oRect.End.Y)) * 0.5f);
+				else if (touchesLeft)
+					fxPoint = new Vector2(tRect.Position.X, (MathF.Max(tRect.Position.Y, oRect.Position.Y) + MathF.Min(tRect.End.Y, oRect.End.Y)) * 0.5f);
+				else if (touchesBottom)
+					fxPoint = new Vector2((MathF.Max(tRect.Position.X, oRect.Position.X) + MathF.Min(tRect.End.X, oRect.End.X)) * 0.5f, tRect.End.Y);
+				else
+					fxPoint = new Vector2((MathF.Max(tRect.Position.X, oRect.Position.X) + MathF.Min(tRect.End.X, oRect.End.X)) * 0.5f, tRect.Position.Y);
+
+				return true;
+			}
+
+			if (bpActive && bp.Encloses(tRect))
+			{
+				fxPoint = tRect.GetCenter();
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void TriggerPlacementFeedback(IReadOnlyList<AlgebraTile> placedTiles)
+	{
+		foreach (AlgebraTile tile in placedTiles)
+		{
+			GetOrCreateAnim(tile, startPoppedIn: true).BounceElapsed = 0f;
+		}
+
+		bool goodSnap = CheckPlacementHasGoodSnap(placedTiles, out Vector2 fxPoint);
+		if (goodSnap)
+		{
+			AudioManager.PlayRandomVariant("sfx_tile_snap", 4, 0.006f);
+			Color snapCol = new Color("47A84A");
+			Color sparkleCol = new Color("E8C547");
+			foreach (AlgebraTile tile in placedTiles)
+				SpawnGridRipple(new Rect2(tile.Position, tile.Size), snapCol, 0.36f);
+			SpawnMoteBurst(fxPoint, snapCol, 5, 20f, 52f, 3.0f);
+			SpawnMoteBurst(fxPoint, sparkleCol, 4, 24f, 64f, 2.6f);
+		}
+		else
+		{
+			AudioManager.PlayRandomVariant("sfx_tile_place", 4, 0.006f);
+			Color soilCol = new Color("8D5B35");
+			Color leafCol = new Color("74A84E");
+			foreach (AlgebraTile tile in placedTiles)
+			{
+				Rect2 r = new(tile.Position, tile.Size);
+				SpawnGridRipple(r, new Color(soilCol.R, soilCol.G, soilCol.B, 0.7f), 0.30f);
+				SpawnMoteBurst(r.GetCenter(), soilCol, 4, 16f, 44f, 2.8f);
+				SpawnMoteBurst(r.GetCenter(), leafCol, 2, 18f, 48f, 2.4f);
+			}
+		}
+	}
+
 	private bool TryPlaceFloatingGroup()
 	{
 		if (!isFloatingGroup || groupAnchorTile == null || !groupFloatingOrigins.TryGetValue(groupAnchorTile, out Vector2 anchorOrigin))
@@ -405,11 +820,15 @@ public partial class Board : Control
 			isFloatingGroup = false;
 			groupAnchorTile = null;
 			constructionValidated = false;
+			_hasUserMovedTiles = true;
+			TriggerPlacementFeedback(selectedTiles);
 			AdvanceGuidedTutorialOnAction(placedTile: true, rotatedTile: false, loanedNullPair: false);
+			EmitTelemetry();
 			QueueRedraw();
 			return true;
 		}
 
+		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
 		SetErrorBanner("Aviso: Alguna pieza del grupo choca con otra o sale de la cuadrícula. Mueve el grupo a una zona libre.");
 		QueueRedraw();
 		return false;
@@ -428,6 +847,8 @@ public partial class Board : Control
 
 		isFloatingGroup = false;
 		groupAnchorTile = null;
+		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -460,11 +881,17 @@ public partial class Board : Control
 			floatingOrigin = snappedPosition;
 			isFloating = false;
 			constructionValidated = false;
+			_hasUserMovedTiles = true;
+			_singlePlacementScratch.Clear();
+			_singlePlacementScratch.Add(selectedTile);
+			TriggerPlacementFeedback(_singlePlacementScratch);
 			AdvanceGuidedTutorialOnAction(placedTile: true, rotatedTile: false, loanedNullPair: false);
+			EmitTelemetry();
 			QueueRedraw();
 			return true;
 		}
 
+		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
 		SetErrorBanner("Aviso: Espacio ocupado o fuera de la cuadrícula. Mueve el ratón a un lugar libre y haz clic.");
 		QueueRedraw();
 		return false;
@@ -478,6 +905,8 @@ public partial class Board : Control
 		selectedTile.Position = floatingOrigin;
 		isFloating = false;
 		isHoveringRotateHandle = false;
+		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -497,12 +926,17 @@ public partial class Board : Control
 
 		Vector2 newSize = new Vector2(selectedTile.Size.Y, selectedTile.Size.X);
 		constructionValidated = false;
+		_hasUserMovedTiles = true;
+		TileVisualAnim rotAnim = GetOrCreateAnim(selectedTile, startPoppedIn: true);
 
 		if (isFloating)
 		{
 			selectedTile.Rotate();
+			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
 			selectedTile.Position = ClampToBoard(selectedTile.Position, selectedTile.Size);
 			dragOffset = -selectedTile.Size * 0.5f;
+			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
@@ -511,8 +945,12 @@ public partial class Board : Control
 			CanPlaceTile(selectedTile, selectedTile.Position, newSize))
 		{
 			selectedTile.Rotate();
+			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
+			rotAnim.BounceElapsed = 0f;
 			floatingOrigin = selectedTile.Position;
+			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
 			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
@@ -522,19 +960,26 @@ public partial class Board : Control
 			CanPlaceTile(selectedTile, centeredSnap, newSize))
 		{
 			selectedTile.Rotate();
+			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
+			rotAnim.BounceElapsed = 0f;
 			selectedTile.Position = centeredSnap;
 			floatingOrigin = centeredSnap;
+			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
 			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		floatingOrigin = selectedTile.Position;
 		selectedTile.Rotate();
+		rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
 		selectedTile.Position = ClampToBoard(selectedTile.Position, selectedTile.Size);
 		isFloating = true;
 		dragOffset = -selectedTile.Size * 0.5f;
+		AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
 		SetNeutralBanner("Pieza rotada: mueve el ratón a un espacio libre y haz clic para colocarla.");
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -584,9 +1029,11 @@ public partial class Board : Control
 	private void GenerateTiles(bool generateNewLevel = true)
 	{
 		tiles.Clear();
+		_tileAnims.Clear();
 		ClearAllSelectionStates();
 		loanSlotIndex = 0;
 		netLoanBalance = 0;
+		_hasUserMovedTiles = false;
 
 		if (generateNewLevel || currentLevel == null)
 		{
@@ -595,35 +1042,69 @@ public partial class Board : Control
 			streakRecordedForLevel = false;
 		}
 
+		Rect2 gridRect = GetGridRect();
+		_lastGridRect = gridRect;
+
+		int totalCols = Size.X >= 650f
+			? Math.Max(12, (int)MathF.Round(gridRect.Size.X / UNITSIZE))
+			: 16;
+		int totalRows = Size.Y >= 340f
+			? Math.Max(7, (int)MathF.Round(gridRect.Size.Y / UNITSIZE))
+			: 9;
+
 		int xSquaredCount = Math.Max(1, currentLevel.XSquaredTileCount);
-		const int maxXSqRows = 3;
+		int maxXSqRows = Math.Max(1, totalRows / 3);
 		int xSqCols = Math.Max(1, (xSquaredCount + maxXSqRows - 1) / maxXSqRows);
 		float xSqSide = UNITSIZE * 3f;
+
+		int xCount = currentLevel.XTileCount;
+		bool negativeX = currentLevel.ExpectedX < 0;
+		int maxXRows = Math.Max(4, totalRows - 1);
+		int xCols = xCount > 0 ? Math.Max(1, (xCount + maxXRows - 1) / maxXRows) : 0;
+
+		int unitCount = currentLevel.UnitTileCount;
+		bool negativeUnits = currentLevel.ExpectedUnits < 0;
+		int unitSpanCols = unitCount > 0 ? Math.Min(5, unitCount) : 0;
+
+		int xSpanCols = xCount > 0 ? 1 + (xCols - 1) * 4 + 3 : 0;
+		int unitGapCols = unitCount > 0 ? 1 : 0;
+		int clusterCols = xSqCols * 3 + xSpanCols + unitGapCols + unitSpanCols;
+
+		int bpCols = 3 * currentLevel.Alpha + Math.Abs(currentLevel.FactorA);
+		int maxSafeStartCol = Math.Max(1, totalCols - Math.Max(clusterCols, bpCols));
+		int startCol = Math.Clamp((totalCols - clusterCols) / 2, 1, maxSafeStartCol);
+
+		int xSqRowsUsed = Math.Min(maxXSqRows, xSquaredCount) * 3;
+		int xRowsUsed = xCount > 0 ? Math.Min(maxXRows, xCount) : 0;
+		int unitRowsUsed = unitCount > 0 ? (unitCount + 4) / 5 : 0;
+		int maxClusterRows = Math.Max(xSqRowsUsed, Math.Max(xRowsUsed, unitRowsUsed));
+		int startRow = (maxClusterRows + 2 <= totalRows) ? 1 : 0;
+
+		float originX = gridRect.Position.X + startCol * UNITSIZE;
+		float originY = gridRect.Position.Y + startRow * UNITSIZE;
 
 		for (int i = 0; i < xSquaredCount; i++)
 		{
 			Vector2 pos = new Vector2(
-				MIN_BOARD_PADDING + (i / maxXSqRows) * xSqSide,
-				MIN_BOARD_PADDING + (i % maxXSqRows) * xSqSide
+				originX + (i / maxXSqRows) * xSqSide,
+				originY + (i % maxXSqRows) * xSqSide
 			);
 
-			tiles.Add(TileSignFactory.CreatePositiveXSquared(
+			AlgebraTile sqTile = TileSignFactory.CreatePositiveXSquared(
 				pos,
 				new Vector2(xSqSide, xSqSide)
-			));
+			);
+			tiles.Add(sqTile);
+			GetOrCreateAnim(sqTile, MathF.Min(0.18f, (tiles.Count - 1) * 0.018f), startPoppedIn: false);
 		}
 
-		int xCount = currentLevel.XTileCount;
-		bool negativeX = currentLevel.ExpectedX < 0;
-		const int maxXRows = 9;
-		int xCols = Math.Max(1, (xCount + maxXRows - 1) / maxXRows);
-		float xStartX = MIN_BOARD_PADDING + xSqCols * xSqSide + UNITSIZE;
+		float xStartX = originX + xSqCols * xSqSide + UNITSIZE;
 
 		for (int i = 0; i < xCount; i++)
 		{
 			Vector2 position = new Vector2(
 				xStartX + (i / maxXRows) * (UNITSIZE * 4f),
-				MIN_BOARD_PADDING + (i % maxXRows) * UNITSIZE
+				originY + (i % maxXRows) * UNITSIZE
 			);
 
 			Vector2 size = new Vector2(UNITSIZE * 3f, UNITSIZE);
@@ -633,17 +1114,18 @@ public partial class Board : Control
 				: TileSignFactory.CreatePositiveX(position, size);
 
 			tiles.Add(xTile);
+			GetOrCreateAnim(xTile, MathF.Min(0.18f, (tiles.Count - 1) * 0.018f), startPoppedIn: false);
 		}
 
-		int unitCount = currentLevel.UnitTileCount;
-		bool negativeUnits = currentLevel.ExpectedUnits < 0;
-		float unitStartX = xStartX + xCols * (UNITSIZE * 4f);
+		float unitStartX = xCount > 0
+			? xStartX + ((xCols - 1) * 4 + 4) * UNITSIZE
+			: xStartX;
 
 		for (int i = 0; i < unitCount; i++)
 		{
 			Vector2 position = new Vector2(
 				unitStartX + (i % 5) * UNITSIZE,
-				MIN_BOARD_PADDING + (i / 5) * UNITSIZE
+				originY + (i / 5) * UNITSIZE
 			);
 
 			Vector2 size = new Vector2(UNITSIZE, UNITSIZE);
@@ -653,6 +1135,7 @@ public partial class Board : Control
 				: TileSignFactory.CreatePositiveUnit(position, size);
 
 			tiles.Add(unitTile);
+			GetOrCreateAnim(unitTile, MathF.Min(0.18f, (tiles.Count - 1) * 0.018f), startPoppedIn: false);
 		}
 
 		constructionValidated = false;
@@ -661,6 +1144,7 @@ public partial class Board : Control
 		expressionLabel.Text = BuildHeaderText();
 		SetNeutralBanner("Construye un rectángulo cerrado con las piezas (puedes arrastrar en vacío para seleccionar varias).");
 		InitializeGuidedTutorialForCurrentLevel();
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -735,58 +1219,74 @@ public partial class Board : Control
 
 		if (GeometryValidator.HasOverlaps(tiles))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner("Diagnóstico: Hay piezas encimadas unas sobre otras. Coloca cada pieza en celdas libres.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		if (!GeometryValidator.HasCompatibleEdges(tiles))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner("Diagnóstico de signos: Una unidad tiene un borde verde (+) tocando un borde rojo (-). Haz doble clic en la unidad con costura roja punteada para rotarla.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		if (!GeometryValidator.HasExpectedTiles(tiles, currentLevel))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner(
 				netLoanBalance != 0
-					? $"Diagnóstico de trueque: El préstamo con Barnaby está desbalanceado ({netLoanBalance:+#;-#;0}x). Los préstamos deben sumar cero (+x con -x)."
+					? $"Diagnóstico de trueque: El préstamo con Mr. Puffs está desbalanceado ({netLoanBalance:+#;-#;0}x). Los préstamos deben sumar cero (+x con -x)."
 					: "Diagnóstico algebraico: La suma de las piezas no coincide con el polinomio objetivo.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
+		Vector2 gridOrigin = GetGridRect().Position;
+
 		if (!GeometryValidator.FormsCompleteRectangle(
 			tiles,
 			UNITSIZE,
-			new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING)))
+			gridOrigin))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			if (currentLevel.ExpectedUnits < 0 && !tiles.Exists(t => t.IsLoaned))
-				SetErrorBanner("Diagnóstico de Par Nulo: Como las unidades son negativas, abre Trueque (>) a la izquierda y pide un Par Nulo (+x / -x) para completar los lados.");
+				SetErrorBanner("Diagnóstico de Par Nulo: Como las unidades son negativas, pide un Par Nulo (+x / -x) en el Puesto de Trueque a la derecha para completar los lados.");
 			else
 				SetErrorBanner("Diagnóstico geométrico: Todavía quedan huecos vacíos o bordes irregulares. Todas las piezas deben formar un único rectángulo cerrado.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		if (!GeometryValidator.IsXSquaredBlockCompact(tiles, UNITSIZE))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner($"Diagnóstico cuadrático: Une las {currentLevel.ExpectedXSquared} piezas +x² formando un bloque rectangular compacto de {currentLevel.Alpha}x por {currentLevel.Beta}x.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		if (!GeometryValidator.XSquaredTouchesCorner(tiles))
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner("Diagnóstico de estructura: El bloque +x² debe estar anclado en una de las cuatro esquinas del rectángulo.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
 
 		if (!TryCalculateFactors(out string horizontal, out string vertical))
 		{
-			SetErrorBanner("Diagnóstico de franjas: No mezcles piezas +x (doradas) y -x (moradas) en el mismo lado; agrupa cada signo en su propia franja.");
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
+			SetErrorBanner("Diagnóstico de franjas: No mezcles piezas +x (zanahorias) y -x (yucas) en el mismo lado; agrupa cada signo en su propia franja.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
@@ -795,11 +1295,13 @@ public partial class Board : Control
 			tiles,
 			currentLevel,
 			UNITSIZE,
-			new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING));
+			gridOrigin);
 
 		if (!isValid)
 		{
+			AudioManager.PlayRandomVariant("sfx_check_error", 2, 0.008f);
 			SetErrorBanner("Diagnóstico de alineación: Alinea las barras X con los lados del bloque +x² y agrupa las unidades en la esquina opuesta.");
+			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
@@ -817,9 +1319,21 @@ public partial class Board : Control
 			GameManager.RecordHarvestSuccess();
 		}
 
+		foreach (AlgebraTile tile in tiles)
+		{
+			TileVisualAnim anim = GetOrCreateAnim(tile, startPoppedIn: true);
+			int colOffset = Math.Max(0, (int)MathF.Round((tile.Position.X - validatedBounds.Position.X) / UNITSIZE));
+			anim.BounceElapsed = -(colOffset * 0.045f);
+		}
+		SpawnGridRipple(validatedBounds, new Color("28B835"), 0.52f);
+		SpawnMoteBurst(validatedBounds.GetCenter(), new Color("E8C547"), 14, 32f, 112f, 3.6f);
+		SpawnMoteBurst(validatedBounds.GetCenter(), new Color("47A84A"), 10, 26f, 96f, 3.2f);
+
 		expressionLabel.Text = BuildHeaderText();
+		AudioManager.PlayRandomVariant("sfx_harvest_success", 3, 0.008f);
 		SetSuccessBanner($"¡Cosecha perfecta! Factores descubiertos: ({horizontal})({vertical})");
 		nextLevelButton.Disabled = false;
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -828,12 +1342,14 @@ public partial class Board : Control
 		if (IsDialogueActive())
 			return;
 
+		AudioManager.PlaySfx("sfx_board_reset", 0.03f);
 		GenerateTiles(false);
 		ClearAllSelectionStates();
 		constructionValidated = false;
 		horizontalFactor = "";
 		verticalFactor = "";
 		nextLevelButton.Disabled = true;
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -873,7 +1389,7 @@ public partial class Board : Control
 	{
 		GameManager.JumpToLevel(currentLevelNumber + delta);
 		currentLevelNumber = GameManager.CurrentLevelNumber;
-		GetNodeOrNull<BiomeController>("../../BiomeController")
+		ResolveUiNode<BiomeController>("../../../BiomeController", "BiomeController")
 			?.ApplyForLevel(GameManager.CurrentMode, currentLevelNumber);
 		GenerateTiles();
 		nextLevelButton.Disabled = true;
@@ -881,7 +1397,7 @@ public partial class Board : Control
 		if (tutorialStep <= 0)
 			showHologramBlueprint = false;
 
-		if (GetNodeOrNull<DialogueBox>("../../DialogueBox") is DialogueBox dialogue &&
+		if (ResolveUiNode<DialogueBox>("../../../DialogueBox", "DialogueBox") is DialogueBox dialogue &&
 			GameManager.TryGetStoryDialogue(currentLevelNumber, out DialogueLine[] lines))
 		{
 			dialogue.Play(lines, cinematic: true);
@@ -906,19 +1422,28 @@ public partial class Board : Control
 		Button rotateBtn = ResolveUiNode<Button>("../Buttons/RotateButton", "RotateButton");
 		Button checkBtn = ResolveUiNode<Button>("../Buttons/CheckButton", "CheckButton");
 
-		loanNullPairButton = GetNodeOrNull<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanNullPairButton");
-		loanPositiveXButton = GetNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanPositiveXButton");
-		loanNegativeXButton = GetNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanNegativeXButton");
-		returnLoansButton = GetNodeOrNull<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/ReturnLoansButton");
+		loanNullPairButton = ResolveUiNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanNullPairButton", "LoanNullPairButton");
+		loanPositiveXButton = ResolveUiNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanPositiveXButton", "LoanPositiveXButton");
+		loanNegativeXButton = ResolveUiNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/LoanNegativeXButton", "LoanNegativeXButton");
+		returnLoansButton = ResolveUiNode<Button>("../../LoanDrawerRoot/DrawerPanel/VBoxContainer/ReturnLoansButton", "ReturnLoansButton");
 
 		if (loanNullPairButton != null)
 			loanNullPairButton.Pressed += LoanNullPair;
-		loanPositiveXButton.Pressed += LoanPositiveX;
-		loanNegativeXButton.Pressed += LoanNegativeX;
+		if (loanPositiveXButton != null)
+			loanPositiveXButton.Pressed += LoanPositiveX;
+		if (loanNegativeXButton != null)
+			loanNegativeXButton.Pressed += LoanNegativeX;
 		if (returnLoansButton != null)
 			returnLoansButton.Pressed += ReturnLoanedTiles;
 
 		GenerateTiles();
+
+		Resized += OnBoardResized;
+		MouseExited += () =>
+		{
+			_hoveredTile = null;
+			_hoveredCell = new Vector2I(-1, -1);
+		};
 
 		nextLevelButton.Pressed += GoToNextLevel;
 		nextLevelButton.Disabled = true;
@@ -931,7 +1456,7 @@ public partial class Board : Control
 		QueueRedraw();
 	}
 
-	private void DrawTileEdges(AlgebraTile tile)
+	private void DrawTileEdges(AlgebraTile tile, Vector2 tileOrigin, float alphaMul = 1.0f)
 	{
 		float thickness = tile.Type == AlgebraTileType.Unit ? 2.8f : 2.3f;
 		const float inset = 3.5f;
@@ -943,27 +1468,32 @@ public partial class Board : Control
 		Color leftColor = WarmPasturePalette.GetEdgeColor(WarmPasturePalette.GetEffectiveEdgeSign(tile, "Left"));
 		Color rightColor = WarmPasturePalette.GetEdgeColor(WarmPasturePalette.GetEffectiveEdgeSign(tile, "Right"));
 
+		topColor.A *= alphaMul;
+		bottomColor.A *= alphaMul;
+		leftColor.A *= alphaMul;
+		rightColor.A *= alphaMul;
+
 		DrawLine(
-			tile.Position + new Vector2(cornerTrimH, inset),
-			tile.Position + new Vector2(tile.Size.X - cornerTrimH, inset),
+			tileOrigin + new Vector2(cornerTrimH, inset),
+			tileOrigin + new Vector2(tile.Size.X - cornerTrimH, inset),
 			topColor,
 			thickness);
 
 		DrawLine(
-			tile.Position + new Vector2(cornerTrimH, tile.Size.Y - inset),
-			tile.Position + new Vector2(tile.Size.X - cornerTrimH, tile.Size.Y - inset),
+			tileOrigin + new Vector2(cornerTrimH, tile.Size.Y - inset),
+			tileOrigin + new Vector2(tile.Size.X - cornerTrimH, tile.Size.Y - inset),
 			bottomColor,
 			thickness);
 
 		DrawLine(
-			tile.Position + new Vector2(inset, cornerTrimV),
-			tile.Position + new Vector2(inset, tile.Size.Y - cornerTrimV),
+			tileOrigin + new Vector2(inset, cornerTrimV),
+			tileOrigin + new Vector2(inset, tile.Size.Y - cornerTrimV),
 			leftColor,
 			thickness);
 
 		DrawLine(
-			tile.Position + new Vector2(tile.Size.X - inset, cornerTrimV),
-			tile.Position + new Vector2(tile.Size.X - inset, tile.Size.Y - cornerTrimV),
+			tileOrigin + new Vector2(tile.Size.X - inset, cornerTrimV),
+			tileOrigin + new Vector2(tile.Size.X - inset, tile.Size.Y - cornerTrimV),
 			rightColor,
 			thickness);
 	}
@@ -1173,13 +1703,14 @@ public partial class Board : Control
 
 	private Rect2 ComputeHologramBlueprintRect()
 	{
+		Rect2 gridRect = GetGridRect();
 		if (currentLevel == null)
-			return new Rect2(new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING), new Vector2(UNITSIZE * 4f, UNITSIZE * 4f));
+			return new Rect2(gridRect.Position, new Vector2(UNITSIZE * 4f, UNITSIZE * 4f));
 
 		float widthPx = (3 * currentLevel.Alpha + Math.Abs(currentLevel.FactorA)) * UNITSIZE;
 		float heightPx = (3 * currentLevel.Beta + Math.Abs(currentLevel.FactorB)) * UNITSIZE;
 
-		Vector2 anchor = new Vector2(MIN_BOARD_PADDING, MIN_BOARD_PADDING);
+		Vector2 anchor = gridRect.Position;
 		float minSqX = float.MaxValue;
 		float minSqY = float.MaxValue;
 		bool foundSq = false;
@@ -1194,7 +1725,6 @@ public partial class Board : Control
 			}
 		}
 
-		Rect2 gridRect = GetGridRect();
 		if (foundSq)
 		{
 			Vector2 snappedSq = SnapToGrid(new Vector2(minSqX, minSqY));
@@ -1304,72 +1834,119 @@ public partial class Board : Control
 
 		foreach (AlgebraTile tile in tiles)
 		{
+			TileVisualAnim anim = GetOrCreateAnim(tile, startPoppedIn: true);
+
+			float spawnScale = 1f;
+			float spawnAlpha = 1f;
+			if (anim.SpawnElapsed < anim.SpawnDelay)
+			{
+				spawnScale = 0.28f;
+				spawnAlpha = 0f;
+			}
+			else if (anim.SpawnElapsed < anim.SpawnDelay + anim.SpawnDuration)
+			{
+				float t = Mathf.Clamp((anim.SpawnElapsed - anim.SpawnDelay) / anim.SpawnDuration, 0f, 1f);
+				float u = t - 1f;
+				float backOut = 1f + 1.75f * u * u * u + 0.75f * u * u;
+				spawnScale = Mathf.Clamp(Mathf.Lerp(0.28f, 1.0f, backOut), 0.28f, 1.12f);
+				spawnAlpha = Mathf.Clamp(t / 0.35f, 0f, 1f);
+			}
+
+			if (spawnAlpha <= 0.01f)
+				continue;
+
+			float sx = spawnScale;
+			float sy = spawnScale;
+			if (anim.BounceElapsed >= 0f && anim.BounceElapsed < anim.BounceDuration)
+			{
+				float p = anim.BounceElapsed / anim.BounceDuration;
+				float decay = MathF.Exp(-4.5f * p);
+				float squash = MathF.Sin(p * Mathf.Tau * 1.25f) * 0.095f * decay;
+				sx *= (1f + squash);
+				sy *= (1f - squash);
+			}
+
 			Color baseColor = WarmPasturePalette.GetTileFillColor(tile);
 			bool isSelected = (tile == selectedTile) || selectedTiles.Contains(tile);
 			bool isTileFloating = (isFloating && tile == selectedTile) || (isFloatingGroup && selectedTiles.Contains(tile));
 
+			float extraScale = isTileFloating
+				? 1.045f
+				: (1.0f + 0.022f * anim.HoverLift + 0.006f * MathF.Sin(_animClock * 2.0f + anim.BreezePhase));
+			Vector2 visualScale = new(sx * extraScale, sy * extraScale);
+
 			Color fillColor = isSelected
 				? baseColor.Lightened(0.05f + 0.07f * pulse)
 				: baseColor;
+			fillColor.A *= spawnAlpha;
 
-			Rect2 tileRect = new Rect2(tile.Position, tile.Size);
+			Vector2 tileCenter = tile.Position + tile.Size * 0.5f;
+			Vector2 tileOrigin = -tile.Size * 0.5f;
+			Rect2 localRect = new(tileOrigin, tile.Size);
+
+			DrawSetTransform(tileCenter, anim.VisualAngleRad, visualScale);
 
 			if (isTileFloating)
 			{
 				DrawRect(
-					new Rect2(tile.Position + new Vector2(4f, 6f), tile.Size),
-					new Color(0.16f, 0.11f, 0.07f, 0.18f));
+					new Rect2(tileOrigin + new Vector2(5f, 7f), tile.Size),
+					new Color(0.16f, 0.11f, 0.07f, 0.20f * spawnAlpha));
 			}
 
 			// 1. Fondo base de la parcela
-			DrawRect(tileRect, fillColor);
+			DrawRect(localRect, fillColor);
 
-			// 2. Textura ilustrada del cultivo (Sandías, Zanahorias, Tomates / Remolachas, Rábanos)
+			// 2. Parcela de tierra SVG de base + cultivo SVG encima
 			Texture2D cropTex = WarmPasturePalette.GetTileCropTexture(tile);
 			if (cropTex != null)
 			{
 				Color texModulate = isSelected
-					? new Color(1.06f, 1.06f, 1.02f, 0.94f)
-					: new Color(1f, 1f, 1f, 0.90f);
-				DrawTextureRect(cropTex, tileRect.Grow(-2f), false, texModulate);
+					? new Color(1.06f, 1.06f, 1.02f, spawnAlpha)
+					: new Color(1f, 1f, 1f, spawnAlpha);
+				DrawTextureRect(cropTex, localRect.Grow(-1.5f), false, texModulate);
 			}
 
 			// 3. Costuras sutiles de signos (+) y (-) en los 4 bordes
-			DrawTileEdges(tile);
+			DrawTileEdges(tile, tileOrigin, spawnAlpha);
 
 			// 4. Contorno exterior de la parcela
 			Color borderColor = isSelected
-				? new Color(1.0f, 0.96f, 0.82f, 0.35f + 0.30f * pulse)
-				: WarmPasturePalette.TileOutline;
-			DrawRect(tileRect, borderColor, false, isSelected ? 2.4f : 1.6f);
+				? new Color(1.0f, 0.96f, 0.82f, (0.35f + 0.30f * pulse) * spawnAlpha)
+				: new Color(WarmPasturePalette.TileOutline.R, WarmPasturePalette.TileOutline.G, WarmPasturePalette.TileOutline.B, WarmPasturePalette.TileOutline.A * spawnAlpha);
+			DrawRect(localRect, borderColor, false, isSelected ? 2.4f : 1.6f);
 
-			// 5. Etiqueta matemática compacta estilo "cartelito de huerto" en el centro
+			// 5. Etiqueta matemática compacta estilo "cartelito de huerto"
 			string label = WarmPasturePalette.GetTileLabel(tile);
-			const int tileFontSize = 16;
+			bool isSquareBlock = tile.Type == AlgebraTileType.XSquared || tile.Type == AlgebraTileType.NegativeXSquared;
+			int tileFontSize = isSquareBlock ? 17 : 13;
 			Vector2 textSize = eqFont.GetStringSize(label, fontSize: tileFontSize);
 
-			Vector2 badgeSize = new Vector2(textSize.X + 10f, textSize.Y + 2f);
-			Rect2 badgeRect = new Rect2(
-				tile.Position + (tile.Size - badgeSize) * 0.5f,
-				badgeSize);
+			Vector2 badgePad = isSquareBlock ? new Vector2(10f, 2f) : new Vector2(7f, 1f);
+			Vector2 badgeSize = textSize + badgePad;
+			Vector2 badgePos = isSquareBlock
+				? tileOrigin + (tile.Size - badgeSize) * 0.5f
+				: new Vector2(
+					tileOrigin.X + tile.Size.X - badgeSize.X - 3.5f,
+					tileOrigin.Y + tile.Size.Y - badgeSize.Y - 3.5f);
+			Rect2 badgeRect = new(badgePos, badgeSize);
 
 			bool isNegativeTile = tile.AreaSign < 0;
 			Color badgeBg = isNegativeTile
-				? new Color(0.24f, 0.12f, 0.21f, 0.78f) // Cartelito ciruela oscuro translúcido (Barnaby)
-				: new Color(1.00f, 0.98f, 0.92f, 0.82f); // Cartelito pergamino claro translúcido (Kiwi)
+				? new Color(0.24f, 0.12f, 0.21f, 0.88f * spawnAlpha)
+				: new Color(1.00f, 0.98f, 0.92f, 0.90f * spawnAlpha);
 			Color badgeBorder = isNegativeTile
-				? new Color(0.85f, 0.68f, 0.82f, 0.55f)
-				: new Color(0.45f, 0.30f, 0.18f, 0.55f);
+				? new Color(0.85f, 0.68f, 0.82f, 0.65f * spawnAlpha)
+				: new Color(0.45f, 0.30f, 0.18f, 0.65f * spawnAlpha);
 			Color badgeTextCol = isNegativeTile
-				? new Color("FFFDF9")
-				: WarmPasturePalette.EspressoText;
+				? new Color(1.0f, 0.992f, 0.976f, spawnAlpha)
+				: new Color(WarmPasturePalette.EspressoText.R, WarmPasturePalette.EspressoText.G, WarmPasturePalette.EspressoText.B, spawnAlpha);
 
 			DrawRect(badgeRect, badgeBg);
 			DrawRect(badgeRect, badgeBorder, false, 1.2f);
 
-			Vector2 textPosition = new Vector2(
-				tile.Position.X + (tile.Size.X - textSize.X) * 0.5f,
-				tile.Position.Y + (tile.Size.Y + textSize.Y) * 0.5f - 3f);
+			Vector2 textPosition = new(
+				badgeRect.Position.X + (badgeRect.Size.X - textSize.X) * 0.5f,
+				badgeRect.Position.Y + (badgeRect.Size.Y + textSize.Y) * 0.5f - (isSquareBlock ? 3f : 2f));
 
 			DrawString(
 				eqFont,
@@ -1378,6 +1955,32 @@ public partial class Board : Control
 				fontSize: tileFontSize,
 				modulate: badgeTextCol
 			);
+
+			DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+		}
+
+		// Ondas expansivas en celdas tras plantar
+		for (int i = 0; i < _ripples.Length; i++)
+		{
+			if (!_ripples[i].Active)
+				continue;
+			float p = _ripples[i].Elapsed / _ripples[i].Duration;
+			float grow = p * 7.5f;
+			float alpha = _ripples[i].Color.A * (1f - p);
+			Color col = new(_ripples[i].Color.R, _ripples[i].Color.G, _ripples[i].Color.B, alpha);
+			DrawRect(_ripples[i].Rect.Grow(grow), col, false, 2.4f);
+		}
+
+		// Motitas de tierra / hojas / brillo dorado tras plantar o cosechar
+		for (int i = 0; i < _motes.Length; i++)
+		{
+			if (!_motes[i].Active)
+				continue;
+			float p = _motes[i].Elapsed / _motes[i].Duration;
+			float alpha = (1f - p) * 0.90f;
+			float rad = _motes[i].Radius * (1f - 0.35f * p);
+			Color col = new(_motes[i].Color.R, _motes[i].Color.G, _motes[i].Color.B, alpha);
+			DrawCircle(_motes[i].Pos, rad, col);
 		}
 
 		DrawRestingConflictSeams();
@@ -1408,7 +2011,8 @@ public partial class Board : Control
 			Vector2 horizontalSize = eqFont.GetStringSize(horizontalFactor, fontSize: factorFontSize);
 			Vector2 verticalSize = eqFont.GetStringSize(verticalFactor, fontSize: factorFontSize);
 
-			Vector2 horizontalPosition = new Vector2((minX + maxX - horizontalSize.X) / 2, minY - 8);
+			float horizY = (minY - 8f < 22f) ? (maxY + 26f) : (minY - 8f);
+			Vector2 horizontalPosition = new((minX + maxX - horizontalSize.X) * 0.5f, horizY);
 			DrawStringOutline(
 				eqFont,
 				horizontalPosition,
@@ -1423,7 +2027,8 @@ public partial class Board : Control
 				fontSize: factorFontSize,
 				modulate: WarmPasturePalette.DeepBotanicalInk);
 
-			Vector2 verticalPosition = new Vector2(minX - 22, (minY + maxY - verticalSize.Y) / 2);
+			float vertX = (minX - 22f < 18f) ? (maxX + 22f) : (minX - 22f);
+			Vector2 verticalPosition = new(vertX, (minY + maxY) * 0.5f);
 			DrawSetTransform(verticalPosition, -Mathf.Pi / 2);
 			DrawStringOutline(
 				eqFont,
@@ -1472,6 +2077,8 @@ public partial class Board : Control
 		selectedTile = selectedTiles.Count == 1 ? selectedTiles[0] : null;
 	}
 
+	private Vector2 _prevMouseLocal = Vector2.Zero;
+
 	private void StartFloatingGroup(AlgebraTile clickedAnchor, Vector2 mousePosition)
 	{
 		isFloatingGroup = true;
@@ -1479,6 +2086,8 @@ public partial class Board : Control
 		selectedTile = null;
 		groupAnchorTile = clickedAnchor;
 		pickPressPosition = mousePosition;
+		_prevMouseLocal = mousePosition;
+		_hasUserMovedTiles = true;
 		dragOffset = clickedAnchor.Position - mousePosition;
 		ignoreNextRelease = false;
 		constructionValidated = false;
@@ -1490,6 +2099,7 @@ public partial class Board : Control
 			tiles.Remove(t);
 			tiles.Add(t);
 		}
+		AudioManager.PlayRandomVariant("sfx_tile_pickup", 4, 0.006f);
 		QueueRedraw();
 	}
 
@@ -1614,10 +2224,13 @@ public partial class Board : Control
 					isFloating = true;
 					floatingOrigin = hitTile.Position;
 					pickPressPosition = mousePosition;
+					_prevMouseLocal = mousePosition;
+					_hasUserMovedTiles = true;
 					dragOffset = hitTile.Position - mousePosition;
 					ignoreNextRelease = false;
 					constructionValidated = false;
 					isHoveringRotateHandle = IsPointOnRotateHandle(mousePosition, selectedTile);
+					AudioManager.PlayRandomVariant("sfx_tile_pickup", 4, 0.006f);
 					QueueRedraw();
 					return;
 				}
@@ -1637,6 +2250,7 @@ public partial class Board : Control
 					UpdateMarqueeSelection();
 					if (selectedTiles.Count > 1)
 					{
+						AudioManager.PlayRandomVariant("sfx_marquee_select", 3, 0.006f);
 						SetNeutralBanner($"{selectedTiles.Count} piezas seleccionadas: haz clic y arrastra cualquiera de ellas para moverlas juntas.");
 					}
 					QueueRedraw();
@@ -1672,14 +2286,42 @@ public partial class Board : Control
 		{
 			Vector2 mousePosition = ToLocalMousePosition(mouseMotion);
 
+			Rect2 gr = GetGridRect();
+			if (gr.HasPoint(mousePosition))
+			{
+				_hoveredCell = new Vector2I(
+					(int)MathF.Floor((mousePosition.X - gr.Position.X) / UNITSIZE),
+					(int)MathF.Floor((mousePosition.Y - gr.Position.Y) / UNITSIZE));
+			}
+			else
+			{
+				_hoveredCell = new Vector2I(-1, -1);
+			}
+
 			if (isBoxSelecting)
 			{
+				_hoveredTile = null;
 				boxSelectCurrent = new Vector2(
 					Mathf.Clamp(mousePosition.X, 0f, Size.X),
 					Mathf.Clamp(mousePosition.Y, 0f, Size.Y));
 				UpdateMarqueeSelection();
 				QueueRedraw();
 				return;
+			}
+
+			if (!isFloating && !isFloatingGroup)
+			{
+				AlgebraTile hovered = null;
+				for (int i = tiles.Count - 1; i >= 0; i--)
+				{
+					AlgebraTile candidate = tiles[i];
+					if (new Rect2(candidate.Position, candidate.Size).HasPoint(mousePosition))
+					{
+						hovered = candidate;
+						break;
+					}
+				}
+				_hoveredTile = hovered;
 			}
 
 			bool hoverHandle = selectedTile != null && selectedTiles.Count <= 1 && IsPointOnRotateHandle(mousePosition, selectedTile);
@@ -1691,6 +2333,10 @@ public partial class Board : Control
 
 			if (isFloatingGroup && groupAnchorTile != null && groupFloatingOrigins.TryGetValue(groupAnchorTile, out Vector2 anchorOrigin))
 			{
+				float dtMove = MathF.Max(0.008f, (float)GetProcessDeltaTime());
+				_dragVelX = Mathf.Lerp(_dragVelX, Math.Clamp((mousePosition.X - _prevMouseLocal.X) / dtMove, -1600f, 1600f), 0.45f);
+				_prevMouseLocal = mousePosition;
+
 				Vector2 desiredAnchorPos = mousePosition + dragOffset;
 				Vector2 rawDelta = desiredAnchorPos - anchorOrigin;
 				Vector2 clampedDelta = ClampGroupDelta(rawDelta);
@@ -1709,6 +2355,10 @@ public partial class Board : Control
 
 			if (isFloating && selectedTile != null)
 			{
+				float dtMove = MathF.Max(0.008f, (float)GetProcessDeltaTime());
+				_dragVelX = Mathf.Lerp(_dragVelX, Math.Clamp((mousePosition.X - _prevMouseLocal.X) / dtMove, -1600f, 1600f), 0.45f);
+				_prevMouseLocal = mousePosition;
+
 				Vector2 newPosition = ClampToBoard(mousePosition + dragOffset, selectedTile.Size);
 				constructionValidated = false;
 				selectedTile.Position = newPosition;
@@ -1844,9 +2494,15 @@ public partial class Board : Control
 
 		if (placedPos && placedNeg)
 		{
-			SetLoanBanner("Trueque con Barnaby: recibiste un Par Nulo (+x y -x). Suma neta = 0.");
+			AudioManager.PlayRandomVariant("sfx_loan_null_pair", 3, 0.006f);
+			SetLoanBanner("Trueque con Mr. Puffs: recibiste un Par Nulo (+x y -x). Suma neta = 0.");
 			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: false, loanedNullPair: true);
 		}
+		else
+		{
+			AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
+		}
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -1867,12 +2523,17 @@ public partial class Board : Control
 	private void CreateLoanedX(bool negative)
 	{
 		if (!TrySpawnLoanTile(negative))
+		{
+			AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
 			return;
+		}
 
+		AudioManager.PlayRandomVariant(negative ? "sfx_loan_neg_x" : "sfx_loan_pos_x", 3, 0.006f);
 		SetLoanBanner(
 			negative
-				? $"Has solicitado una raíz -x (Balance de préstamo: {netLoanBalance:+#;-#;0}x)."
-				: $"Has solicitado un cultivo +x (Balance de préstamo: {netLoanBalance:+#;-#;0}x).");
+				? $"Has solicitado una yuca -x (Balance de préstamo: {netLoanBalance:+#;-#;0}x)."
+				: $"Has solicitado una zanahoria +x (Balance de préstamo: {netLoanBalance:+#;-#;0}x).");
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
@@ -1892,6 +2553,8 @@ public partial class Board : Control
 
 		tile.IsLoaned = true;
 		tiles.Add(tile);
+		GetOrCreateAnim(tile, 0f, startPoppedIn: false);
+		SpawnGridRipple(new Rect2(position, size), negative ? new Color("804670") : new Color("D99B26"), 0.34f);
 		netLoanBalance += tile.AreaSign;
 		constructionValidated = false;
 		horizontalFactor = "";
@@ -1905,7 +2568,15 @@ public partial class Board : Control
 		if (IsDialogueActive())
 			return;
 
-		int removed = tiles.RemoveAll(t => t.IsLoaned);
+		int removed = 0;
+		for (int i = tiles.Count - 1; i >= 0; i--)
+		{
+			if (!tiles[i].IsLoaned)
+				continue;
+			_tileAnims.Remove(tiles[i]);
+			tiles.RemoveAt(i);
+			removed++;
+		}
 		loanSlotIndex = 0;
 		netLoanBalance = 0;
 		ClearAllSelectionStates();
@@ -1915,38 +2586,68 @@ public partial class Board : Control
 		verticalFactor = "";
 		nextLevelButton.Disabled = true;
 
+		if (removed > 0)
+			AudioManager.PlaySfx("sfx_loan_return", 0.02f);
+		else
+			AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
+
 		SetLoanBanner(
 			removed > 0
-				? $"Se devolvieron {removed} piezas prestadas a la madriguera de Barnaby."
+				? $"Se devolvieron {removed} piezas prestadas al puesto de Mr. Puffs."
 				: "No tienes piezas prestadas activas en el tablero.");
+		EmitTelemetry();
 		QueueRedraw();
 	}
 
 	private bool TryFindFreePosition(Vector2 tileSize, out Vector2 freePosition)
 	{
 		Rect2 gridRect = GetGridRect();
-		const float shelfOriginX = 590f;
-		float columnStep = UNITSIZE * 4f;
+		int totalCols = Math.Max(1, (int)MathF.Floor(gridRect.Size.X / UNITSIZE));
+		int totalRows = Math.Max(1, (int)MathF.Floor(gridRect.Size.Y / UNITSIZE));
+		int tileCols = Math.Max(1, (int)MathF.Round(tileSize.X / UNITSIZE));
+		int tileRows = Math.Max(1, (int)MathF.Round(tileSize.Y / UNITSIZE));
 
-		int rowsPerColumn = Math.Max(1, (int)((gridRect.End.Y - MIN_BOARD_PADDING - tileSize.Y) / UNITSIZE));
-		int colsAvailable = Math.Max(1, (int)((gridRect.End.X - shelfOriginX - tileSize.X) / columnStep) + 1);
-		int totalShelfSlots = rowsPerColumn * colsAvailable;
+		int maxCol = Math.Max(0, totalCols - tileCols);
+		int maxRow = Math.Max(0, totalRows - tileRows);
+		int rowsPerCol = maxRow + 1;
+
+		// Estante dinámico por columnas desde la derecha hacia la izquierda dentro del tablero
+		int shelfCols = Math.Max(1, (maxCol / 4) + 1);
+		int totalShelfSlots = shelfCols * rowsPerCol;
 
 		for (int attempt = 0; attempt < totalShelfSlots; attempt++)
 		{
 			int k = (loanSlotIndex + attempt) % totalShelfSlots;
-			int col = k / rowsPerColumn;
-			int row = k % rowsPerColumn;
+			int shelfColIdx = k / rowsPerCol;
+			int row = k % rowsPerCol;
+			int col = Math.Max(0, maxCol - shelfColIdx * 4);
 
 			Vector2 candidate = new Vector2(
-				shelfOriginX + col * columnStep,
-				MIN_BOARD_PADDING + row * UNITSIZE);
+				gridRect.Position.X + col * UNITSIZE,
+				gridRect.Position.Y + row * UNITSIZE);
 
 			if (IsInsideBoard(candidate, tileSize) && CanPlaceTile(null, candidate, tileSize))
 			{
 				loanSlotIndex = k + 1;
 				freePosition = candidate;
 				return true;
+			}
+		}
+
+		// Respaldo: barrer cualquier celda libre desde la derecha por si el tablero está muy lleno
+		for (int col = maxCol; col >= 0; col--)
+		{
+			for (int row = 0; row <= maxRow; row++)
+			{
+				Vector2 candidate = new Vector2(
+					gridRect.Position.X + col * UNITSIZE,
+					gridRect.Position.Y + row * UNITSIZE);
+
+				if (IsInsideBoard(candidate, tileSize) && CanPlaceTile(null, candidate, tileSize))
+				{
+					freePosition = candidate;
+					return true;
+				}
 			}
 		}
 

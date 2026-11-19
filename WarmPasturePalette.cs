@@ -90,6 +90,7 @@ public static class WarmPasturePalette
 	private static Font _uiBoldFont;
 	private static Font _menuPlankBoldFont;
 	private static readonly Dictionary<string, StyleBoxTexture> PlankCache = new();
+	private static readonly Dictionary<string, Texture2D> CropIconCache = new();
 
 	/// <summary>Fuente Serif Display clásica para el título "TILES GARDEN".</summary>
 	public static Font GetTitleFont()
@@ -410,16 +411,94 @@ public static class WarmPasturePalette
 	/// Aplica el diseño de tabla de madera clásica (sin clavos y del mismo color para todos los botones),
 	/// adaptando el tono de la madera a la estación indicada por <paramref name="biomeId"/>.
 	/// </summary>
-	public static void ApplySeasonalWoodPlankButtonTheme(Button button, string biomeId = "spring", int fontSize = 15)
+	public static void ApplySeasonalWoodPlankButtonTheme(Button button, string biomeId = "spring", int fontSize = 15, bool playDefaultClick = true)
+	{
+		string key = string.IsNullOrEmpty(biomeId) ? "spring" : biomeId;
+		var (baseWood, grainDark, grainLight, topBevel, bottomBevel, outline) = GetSeasonalWoodColors(key);
+		ApplyCustomWoodPlankButtonTheme(
+			button,
+			$"plank_r9_{key}",
+			baseWood,
+			grainDark,
+			grainLight,
+			topBevel,
+			bottomBevel,
+			outline,
+			fontSize,
+			playDefaultClick);
+	}
+
+	/// <summary>
+	/// Aplica el diseño de tablón de madera verde cosecha para botones de acción principal en el mapa o trueque.
+	/// </summary>
+	public static void ApplyHarvestGreenWoodPlankButtonTheme(Button button, int fontSize = 16, bool playDefaultClick = true)
+	{
+		ApplyCustomWoodPlankButtonTheme(
+			button,
+			"plank_r9_harvest_green",
+			baseWood: new Color("4B8B34"),
+			grainDark: new Color("3B7227"),
+			grainLight: new Color("61A548"),
+			topBevel: new Color("82C468"),
+			bottomBevel: new Color("2B541B"),
+			outline: new Color("19310E"),
+			fontSize,
+			playDefaultClick);
+	}
+
+	/// <summary>
+	/// Aplica el diseño de tablón de madera ciruela/nogal de Barnaby para acciones de saldo negativo (-x).
+	/// </summary>
+	public static void ApplyBarnabyWoodPlankButtonTheme(Button button, int fontSize = 14, bool playDefaultClick = false)
+	{
+		ApplyCustomWoodPlankButtonTheme(
+			button,
+			"plank_r9_barnaby",
+			baseWood: new Color("7A4468"),
+			grainDark: new Color("613252"),
+			grainLight: new Color("91587E"),
+			topBevel: new Color("B37B9F"),
+			bottomBevel: new Color("47213B"),
+			outline: new Color("240E1D"),
+			fontSize,
+			playDefaultClick);
+	}
+
+	/// <summary>
+	/// Aplica el diseño de tablón de madera clara tostada (abedul/fresno) para utilidades o devolución.
+	/// </summary>
+	public static void ApplyWeatheredWoodPlankButtonTheme(Button button, int fontSize = 14, bool playDefaultClick = false)
+	{
+		ApplyCustomWoodPlankButtonTheme(
+			button,
+			"plank_r9_weathered",
+			baseWood: new Color("A67E58"),
+			grainDark: new Color("8C6643"),
+			grainLight: new Color("BC946E"),
+			topBevel: new Color("D8B491"),
+			bottomBevel: new Color("5E4128"),
+			outline: new Color("28190D"),
+			fontSize,
+			playDefaultClick);
+	}
+
+	private static void ApplyCustomWoodPlankButtonTheme(
+		Button button,
+		string cachePrefix,
+		Color baseWood,
+		Color grainDark,
+		Color grainLight,
+		Color topBevel,
+		Color bottomBevel,
+		Color outline,
+		int fontSize,
+		bool playDefaultClick = true)
 	{
 		if (button == null)
 			return;
 
-		string key = string.IsNullOrEmpty(biomeId) ? "spring" : biomeId;
-		var (baseWood, grainDark, grainLight, topBevel, bottomBevel, outline) = GetSeasonalWoodColors(key);
-
 		StyleBoxTexture normal = CreateWoodPlankStyleBox(
-			$"plank_r9_{key}_normal",
+			$"{cachePrefix}_normal",
 			baseWood: baseWood,
 			grainDark: grainDark,
 			grainLight: grainLight,
@@ -429,7 +508,7 @@ public static class WarmPasturePalette
 			isPressed: false);
 
 		StyleBoxTexture hover = CreateWoodPlankStyleBox(
-			$"plank_r9_{key}_hover",
+			$"{cachePrefix}_hover",
 			baseWood: baseWood.Lightened(0.08f),
 			grainDark: grainDark.Lightened(0.07f),
 			grainLight: grainLight.Lightened(0.08f),
@@ -439,7 +518,7 @@ public static class WarmPasturePalette
 			isPressed: false);
 
 		StyleBoxTexture pressed = CreateWoodPlankStyleBox(
-			$"plank_r9_{key}_pressed",
+			$"{cachePrefix}_pressed",
 			baseWood: baseWood.Darkened(0.09f),
 			grainDark: grainDark.Darkened(0.09f),
 			grainLight: grainLight.Darkened(0.08f),
@@ -448,10 +527,21 @@ public static class WarmPasturePalette
 			outlineCol: outline,
 			isPressed: true);
 
+		StyleBoxTexture disabled = CreateWoodPlankStyleBox(
+			$"{cachePrefix}_disabled",
+			baseWood: new Color("B8AA96"),
+			grainDark: new Color("A39581"),
+			grainLight: new Color("C7B9A5"),
+			topBevel: new Color("D6C9B8"),
+			bottomBevel: new Color("7D705F"),
+			outlineCol: new Color("4A3F33"),
+			isPressed: true);
+
 		button.AddThemeStyleboxOverride("normal", normal);
 		button.AddThemeStyleboxOverride("hover", hover);
 		button.AddThemeStyleboxOverride("pressed", pressed);
 		button.AddThemeStyleboxOverride("focus", hover);
+		button.AddThemeStyleboxOverride("disabled", disabled);
 
 		Color titleTextColor = new(1.0f, 0.96f, 0.84f, 1.0f);
 		Color titleOutlineColor = new(0.22f, 0.12f, 0.06f, 1.0f);
@@ -463,21 +553,29 @@ public static class WarmPasturePalette
 		button.AddThemeColorOverride("font_hover_color", titleTextColor.Lightened(0.15f));
 		button.AddThemeColorOverride("font_pressed_color", titleTextColor.Darkened(0.06f));
 		button.AddThemeColorOverride("font_hover_pressed_color", titleTextColor.Darkened(0.06f));
+		button.AddThemeColorOverride("font_disabled_color", new Color(0.88f, 0.84f, 0.76f, 0.72f));
 		button.AddThemeColorOverride("font_outline_color", titleOutlineColor);
 		button.AddThemeConstantOverride("outline_size", 5);
 
-		AttachButtonJuice(button, 1.035f, overrideFont: false);
+		button.AddThemeColorOverride("icon_normal_color", Colors.White);
+		button.AddThemeColorOverride("icon_hover_color", new Color(1.08f, 1.08f, 1.08f, 1f));
+		button.AddThemeColorOverride("icon_pressed_color", new Color(0.92f, 0.92f, 0.92f, 1f));
+		button.AddThemeColorOverride("icon_disabled_color", new Color(1f, 1f, 1f, 0.45f));
+
+		AttachButtonJuice(button, 1.035f, overrideFont: false, playDefaultClick: playDefaultClick);
 	}
 
 	/// <summary>Sobrecarga retrocompatible que delega en la tabla estacional unificada.</summary>
-	public static void ApplyWoodPlankButtonTheme(Button button, bool isHeroHarvest = false, int fontSize = 15) =>
-		ApplySeasonalWoodPlankButtonTheme(button, BiomeController.ActiveProfile.Id, fontSize);
+	public static void ApplyWoodPlankButtonTheme(Button button, bool isHeroHarvest = false, int fontSize = 15, bool playDefaultClick = true) =>
+		ApplySeasonalWoodPlankButtonTheme(button, BiomeController.ActiveProfile.Id, fontSize, playDefaultClick);
 
-	/// <summary>Agrega micro-animaciones de escala y respuesta táctil a cualquier botón.</summary>
-	public static void AttachButtonJuice(Button button, float hoverScale = 1.03f, bool overrideFont = true)
+	/// <summary>Agrega micro-animaciones de escala y respuesta táctil y sonora a cualquier botón.</summary>
+	public static void AttachButtonJuice(Button button, float hoverScale = 1.03f, bool overrideFont = true, bool playDefaultClick = true)
 	{
 		if (button == null)
 			return;
+
+		button.SetMeta("play_default_click", playDefaultClick);
 
 		if (overrideFont)
 			button.AddThemeFontOverride("font", GetUiBoldFont());
@@ -503,6 +601,7 @@ public static class WarmPasturePalette
 		{
 			if (button.Disabled)
 				return;
+			AudioManager.PlaySfx("sfx_ui_hover", 0.02f, -4f);
 			button.PivotOffset = button.Size * 0.5f;
 			Tween t = button.CreateTween();
 			t.TweenProperty(button, "scale", new Vector2(hoverScale, hoverScale), 0.11f)
@@ -521,6 +620,8 @@ public static class WarmPasturePalette
 		{
 			if (button.Disabled)
 				return;
+			if (button.GetMeta("play_default_click", true).AsBool())
+				AudioManager.PlayRandomVariant("sfx_ui_click", 4, 0.008f);
 			button.PivotOffset = button.Size * 0.5f;
 			Tween t = button.CreateTween();
 			t.TweenProperty(button, "scale", new Vector2(0.97f, 0.97f), 0.05f);
@@ -534,6 +635,103 @@ public static class WarmPasturePalette
 			Tween t = button.CreateTween();
 			t.TweenProperty(button, "scale", new Vector2(hoverScale, hoverScale), 0.09f);
 		};
+	}
+
+	private static Image LoadSvgOrFallbackImage(string svgResPath, string fallbackPngResPath, int targetSizePx)
+	{
+		Image raw = null;
+		string svgGlobal = ProjectSettings.GlobalizePath(svgResPath);
+		if (FileAccess.FileExists(svgResPath) || System.IO.File.Exists(svgGlobal))
+		{
+			string svgText = FileAccess.FileExists(svgResPath)
+				? FileAccess.GetFileAsString(svgResPath)
+				: System.IO.File.ReadAllText(svgGlobal);
+
+			if (!string.IsNullOrEmpty(svgText))
+			{
+				Image parsed = new Image();
+				if (parsed.LoadSvgFromString(svgText, 2.0f) == Error.Ok && parsed.GetWidth() > 0 && parsed.GetHeight() > 0)
+					raw = parsed;
+			}
+		}
+
+		if (raw == null && !string.IsNullOrEmpty(fallbackPngResPath))
+		{
+			if (BiomeController.LoadTextureResilient(fallbackPngResPath) is Texture2D fallbackTex)
+				raw = fallbackTex.GetImage();
+		}
+
+		if (raw == null || raw.GetWidth() <= 0 || raw.GetHeight() <= 0)
+			return null;
+
+		if (raw.GetFormat() != Image.Format.Rgba8)
+			raw.Convert(Image.Format.Rgba8);
+
+		int srcW = raw.GetWidth();
+		int srcH = raw.GetHeight();
+		float scale = (float)targetSizePx / Mathf.Max(srcW, srcH);
+		int dstW = Mathf.Max(1, Mathf.RoundToInt(srcW * scale));
+		int dstH = Mathf.Max(1, Mathf.RoundToInt(srcH * scale));
+		raw.Resize(dstW, dstH, Image.Interpolation.Lanczos);
+
+		Image square = Image.CreateEmpty(targetSizePx, targetSizePx, false, Image.Format.Rgba8);
+		int offX = (targetSizePx - dstW) / 2;
+		int offY = (targetSizePx - dstH) / 2;
+		square.BlitRect(raw, new Rect2I(0, 0, dstW, dstH), new Vector2I(offX, offY));
+		return square;
+	}
+
+	/// <summary>
+	/// Devuelve un icono nítido y cacheado en O(1) a partir de los cultivos SVG oficiales
+	/// (<c>carrot.svg</c> o <c>cassava.svg</c>) para botones del Puesto de Trueque.
+	/// </summary>
+	public static Texture2D GetCropIconTexture(string cropName, int sizePx = 22)
+	{
+		string key = $"{cropName}_{sizePx}";
+		if (CropIconCache.TryGetValue(key, out Texture2D cached) && cached != null)
+			return cached;
+
+		(string svgPath, string fallbackPath) = cropName switch
+		{
+			"carrot" => ("res://assets/tiles/carrot.svg", "res://assets/tiles/tile_pos_x_v.png"),
+			"cassava" => ("res://assets/tiles/cassava.svg", "res://assets/tiles/tile_neg_x_v.png"),
+			_ => ("res://assets/tiles/carrot.svg", "res://assets/tiles/tile_pos_x_v.png")
+		};
+
+		Image img = LoadSvgOrFallbackImage(svgPath, fallbackPath, sizePx);
+		if (img == null)
+			return null;
+
+		ImageTexture tex = ImageTexture.CreateFromImage(img);
+		CropIconCache[key] = tex;
+		return tex;
+	}
+
+	/// <summary>
+	/// Devuelve un icono compuesto horizontal combinando zanahoria (+x) y yuca (-x)
+	/// para el botón protagonista "Par Nulo (+x / -x)".
+	/// </summary>
+	public static Texture2D GetNullPairIconTexture(int sizePx = 20)
+	{
+		string key = $"null_pair_{sizePx}";
+		if (CropIconCache.TryGetValue(key, out Texture2D cached) && cached != null)
+			return cached;
+
+		Image carrot = LoadSvgOrFallbackImage("res://assets/tiles/carrot.svg", "res://assets/tiles/tile_pos_x_v.png", sizePx);
+		Image cassava = LoadSvgOrFallbackImage("res://assets/tiles/cassava.svg", "res://assets/tiles/tile_neg_x_v.png", sizePx);
+		if (carrot == null && cassava == null)
+			return null;
+
+		int width = sizePx * 2 + 4;
+		Image combined = Image.CreateEmpty(width, sizePx, false, Image.Format.Rgba8);
+		if (carrot != null)
+			combined.BlitRect(carrot, new Rect2I(0, 0, sizePx, sizePx), new Vector2I(0, 0));
+		if (cassava != null)
+			combined.BlitRect(cassava, new Rect2I(0, 0, sizePx, sizePx), new Vector2I(sizePx + 4, 0));
+
+		ImageTexture tex = ImageTexture.CreateFromImage(combined);
+		CropIconCache[key] = tex;
+		return tex;
 	}
 
 	public static Color GetTileFillColor(AlgebraTile tile) => tile.Type switch

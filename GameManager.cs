@@ -37,7 +37,7 @@ public static class GameManager
 		(1, 1, 3, 3), (1, 1, 4, 1), (1, 1, 4, 2), (1, 1, 4, 3), (1, 1, 5, 2),
 		// Bioma 3: Otoño Brumoso (Negativos dobles: (-a)(-b) = +ab, a = 1)
 		(1, 1, -1, -1), (1, 1, -2, -1), (1, 1, -2, -2), (1, 1, -3, -1), (1, 1, -3, -2),
-		// Bioma 4: La Madriguera del Bosque (Signos mixtos: requiere Par Nulo con Barnaby, a = 1)
+		// Bioma 4: La Madriguera del Bosque (Signos mixtos: requiere Par Nulo con Mr. Puffs, a = 1)
 		(1, 1, 2, -1), (1, 1, -2, 1), (1, 1, 3, -1), (1, 1, -3, 2), (1, 1, -4, 2),
 		// Bioma 5: Helada Invernal (Diferencias de cuadrados x² - a² y simétricos, a = 1)
 		(1, 1, 1, -1), (1, 1, 2, -2), (1, 1, 3, -2), (1, 1, 3, -3), (1, 1, -4, 1),
@@ -78,8 +78,8 @@ public static class GameManager
 		[16] = new DialogueLine[]
 		{
 			new("zarigueya", "smug", "Bienvenido a mi [color=#804670][b]Madriguera del Bosque[/b][/color]. Aquí las unidades son negativas ([color=#C25953][b]-1[/b][/color]) y tus piezas iniciales no bastan por sí solas."),
-			new("zarigueya", "pleased", "Usa mi pestaña de [color=#804670][b]Trueque (>)[/b][/color] a la izquierda: pide un [color=#28B835][b]Par Nulo (+x y -x)[/b][/color] para sumar cero sin alterar el polinomio."),
-			new("kiwi", "cheer", "¡Trato hecho, Barnaby! Con una barra [color=#D99B26][b]+x[/b][/color] y una [color=#804670][b]-x[/b][/color] conservaré el área total mientras completo el rectángulo.")
+			new("zarigueya", "pleased", "Usa mi [color=#804670][b]Puesto de Trueque[/b][/color] a la derecha: pide un [color=#28B835][b]Par Nulo (+x y -x)[/b][/color] para sumar cero sin alterar el polinomio."),
+			new("kiwi", "cheer", "¡Trato hecho, Mr. Puffs! Con una barra [color=#D99B26][b]+x[/b][/color] y una [color=#804670][b]-x[/b][/color] conservaré el área total mientras completo el rectángulo.")
 		},
 		[21] = new DialogueLine[]
 		{
@@ -98,7 +98,7 @@ public static class GameManager
 		new("kiwi", "happy", "[color=#8D5B35][b]Cuaderno de Kiwi - Regla 1 (Bordes del Profesor):[/b][/color] Dos piezas solo pueden tocarse si sus bordes adyacentes tienen el [b]mismo color y signo[/b]."),
 		new("kiwi", "thinking", "Las piezas positivas tienen borde [color=#28B835][b]verde (+)[/b][/color] arriba/derecha y [color=#D6453D][b]rojo (-)[/b][/color] abajo/izquierda. Haz [color=#8D5B35][b]doble clic[/b][/color] sobre una pieza o usa su aro superior para rotar sus bordes."),
 		new("zarigueya", "smug", "[color=#804670][b]Regla 2 (El Pacto del Par Nulo):[/b][/color] Cuando un polinomio tiene unidades negativas ([color=#C25953][b]-1[/b][/color]), faltan lados para cerrar el rectángulo."),
-		new("zarigueya", "pleased", "Abre mi cajón de [color=#804670][b]Trueque (>)[/b][/color] a la izquierda y pide un [color=#28B835][b]Par Nulo (+x / -x)[/b][/color]. Como (+x) + (-x) = 0, la ecuación no se altera."),
+		new("zarigueya", "pleased", "Usa mi [color=#804670][b]Puesto de Trueque[/b][/color] a la derecha y pide un [color=#28B835][b]Par Nulo (+x / -x)[/b][/color]. Como (+x) + (-x) = 0, la ecuación no se altera."),
 		new("kiwi", "cheer", "[color=#5B9E7D][b]Regla 3 (Polinomios ax² + bx + c):[/b][/color] Si hay varias piezas [color=#5B9E7D][b]x²[/b][/color], únelas en una esquina formando un bloque rectangular compacto antes de rodearlas con las barras [b]x[/b].")
 	};
 

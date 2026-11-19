@@ -32,7 +32,7 @@ public partial class DialogueBox : Control
 	private static readonly Dictionary<string, DialogueSpeaker> Speakers = new()
 	{
 		["kiwi"] = new("Kiwi", new Color("C68B59"), 1.25f),
-		["zarigueya"] = new("Barnaby", new Color("804670"), 0.85f),
+		["zarigueya"] = new("Mr. Puffs", new Color("804670"), 0.85f),
 	};
 
 	private static readonly DialogueLine[] PreviewLines =

@@ -434,19 +434,11 @@ public partial class BiomeController : Node
 
 	private void UpdateBgm(string biomeId)
 	{
-		string bgmPath = string.Format(BgmPathFormat, biomeId);
-		if (!ResourceLoader.Exists(bgmPath))
+		if (_bgmPlayer != null)
 		{
 			_bgmPlayer.Stop();
 			_bgmPlayer.Stream = null;
-			return;
 		}
-
-		AudioStream nextStream = GD.Load<AudioStream>(bgmPath);
-		if (_bgmPlayer.Stream == nextStream && _bgmPlayer.Playing)
-			return;
-
-		_bgmPlayer.Stream = nextStream;
-		_bgmPlayer.Play();
+		AudioManager.PlayBiomeBgm(biomeId, GameManager.CurrentLevelNumber);
 	}
 }
