@@ -17,3 +17,9 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.log
+
+# SQLite runtime databases & exports
+*.db
+*.db-shm
+*.db-wal
+export/

@@ -2,6 +2,20 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="src/**" />
+    <Compile Remove="tests/**" />
+    <EmbeddedResource Remove="src/**" />
+    <EmbeddedResource Remove="tests/**" />
+    <None Remove="src/**" />
+    <None Remove="tests/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="src/TilesGarden.Domain/TilesGarden.Domain.csproj" />
+    <ProjectReference Include="src/TilesGarden.Application/TilesGarden.Application.csproj" />
+    <ProjectReference Include="src/TilesGarden.Infrastructure/TilesGarden.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

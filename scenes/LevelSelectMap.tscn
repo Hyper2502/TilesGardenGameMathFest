@@ -1,0 +1,218 @@
+[gd_scene format=3 uid="uid://d3mapselect30"]
+
+[ext_resource type="Theme" uid="uid://bxegwq7wrtkd8" path="res://themes/WarmPastureTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/ui/LevelSelectMap.cs" id="2_script"]
+[ext_resource type="Script" path="res://scripts/visuals/BiomeController.cs" id="3_biome"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_title_plaque"]
+content_margin_left = 22.0
+content_margin_top = 6.0
+content_margin_right = 22.0
+content_margin_bottom = 6.0
+bg_color = Color(1, 0.992157, 0.976471, 0.96)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 5
+border_color = Color(0.552941, 0.356863, 0.207843, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+shadow_color = Color(0.16, 0.1, 0.06, 0.2)
+shadow_size = 8
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bottom_dock"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 8.0
+bg_color = Color(1, 0.992157, 0.976471, 0.96)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 6
+border_color = Color(0.552941, 0.356863, 0.207843, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+shadow_color = Color(0.16, 0.1, 0.06, 0.22)
+shadow_size = 10
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_season_bar"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(1, 0.992157, 0.976471, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 4
+border_color = Color(0.552941, 0.356863, 0.207843, 0.9)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="LevelSelectMap" type="Control" unique_id=1900100]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1900101]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.47, 0.69, 0.42, 1)
+
+[node name="BiomeTexture" type="TextureRect" parent="." unique_id=1900102]
+visible = false
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="WorldScroll" type="ScrollContainer" parent="." unique_id=1900200]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+follow_focus = false
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
+
+[node name="MapCanvas" type="Control" parent="WorldScroll" unique_id=1900111]
+custom_minimum_size = Vector2(1140, 3680)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TopOverlayBar" type="Control" parent="." unique_id=1900201]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 18.0
+offset_top = 12.0
+offset_right = -26.0
+offset_bottom = 68.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="BackMenuButton" type="Button" parent="TopOverlayBar" unique_id=1900106]
+custom_minimum_size = Vector2(138, 46)
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_top = -23.0
+offset_right = 138.0
+offset_bottom = 23.0
+grow_vertical = 2
+text = "← Menú"
+
+[node name="TitlePlaque" type="PanelContainer" parent="TopOverlayBar" unique_id=1900202]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -23.0
+offset_right = 210.0
+offset_bottom = 23.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_title_plaque")
+
+[node name="MapTitleLabel" type="Label" parent="TopOverlayBar/TitlePlaque" unique_id=1900108]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.14902, 0.258824, 0.12549, 1)
+theme_override_font_sizes/font_size = 21
+text = "Niveles  •  Pradera Primaveral"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SeasonJumpPanel" type="PanelContainer" parent="TopOverlayBar" unique_id=1900203]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -224.0
+offset_top = -21.0
+offset_bottom = 21.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_season_bar")
+
+[node name="SeasonJumpRow" type="HBoxContainer" parent="TopOverlayBar/SeasonJumpPanel" unique_id=1900204]
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="BottomInspectorCard" type="PanelContainer" parent="." unique_id=1900112]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -84.0
+offset_right = -26.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_bottom_dock")
+
+[node name="HBox" type="HBoxContainer" parent="BottomInspectorCard" unique_id=1900114]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="InfoVBox" type="VBoxContainer" parent="BottomInspectorCard/HBox" unique_id=1900115]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="PreviewTitleLabel" type="Label" parent="BottomInspectorCard/HBox/InfoVBox" unique_id=1900116]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.28, 0.15, 1)
+theme_override_font_sizes/font_size = 14
+text = "Nivel 1 de 50  •  Pradera Primaveral"
+
+[node name="PreviewEquationLabel" type="Label" parent="BottomInspectorCard/HBox/InfoVBox" unique_id=1900119]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.23, 0.1, 1)
+theme_override_font_sizes/font_size = 24
+text = "x² + 2x + 1  =  (x + 1)(x + 1)"
+
+[node name="PreviewConceptLabel" type="Label" parent="BottomInspectorCard/HBox/InfoVBox" unique_id=1900117]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.28, 0.15, 0.85)
+theme_override_font_sizes/font_size = 12
+text = ""
+
+[node name="PlaySelectedButton" type="Button" parent="BottomInspectorCard/HBox" unique_id=1900120]
+custom_minimum_size = Vector2(148, 48)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Jugar"
+
+[node name="BiomeController" type="Node" parent="." unique_id=1900121]
+script = ExtResource("3_biome")

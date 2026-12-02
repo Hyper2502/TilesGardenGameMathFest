@@ -1,0 +1,249 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" uid="uid://bxegwq7wrtkd8" path="res://themes/WarmPastureTheme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/ui/ArcadeProfileModal.cs" id="2_modal"]
+
+[node name="ArcadeProfileModal" type="Control"]
+visible = false
+z_index = 20
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_modal")
+
+[node name="Dimmer" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.02, 0.08, 0.74)
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ModalCard" type="PanelContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(880, 536)
+layout_mode = 2
+
+[node name="CardMargin" type="MarginContainer" parent="CenterBox/ModalCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 16
+
+[node name="RootVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="ModalTitleLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/HeaderRow/TitleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85098, 0.490196, 1)
+theme_override_font_sizes/font_size = 24
+text = "SALÓN ARCADE"
+
+[node name="ModalSubtitleLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/HeaderRow/TitleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.839216, 0.745098, 0.909804, 1)
+theme_override_font_sizes/font_size = 13
+text = "Elige tu perfil o crea un jugador para competir en la racha infinita"
+
+[node name="CloseModalButton" type="Button" parent="CenterBox/ModalCard/CardMargin/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(104, 38)
+layout_mode = 2
+size_flags_vertical = 4
+text = "✕ Cerrar"
+
+[node name="ColumnsSplit" type="HBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="LeaderboardPanel" type="PanelContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.08
+
+[node name="LbMargin" type="MarginContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="LbVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LeaderboardTitleLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85098, 0.490196, 1)
+theme_override_font_sizes/font_size = 16
+text = "👑 SALÓN DE LA FAMA (TOP 8)"
+horizontal_alignment = 1
+
+[node name="LeaderboardColsHeader" type="HBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ColRankLbl" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox/LeaderboardColsHeader"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.56, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "#"
+
+[node name="ColNameLbl" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox/LeaderboardColsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.66, 0.56, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "JUGADOR"
+
+[node name="ColStreakLbl" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox/LeaderboardColsHeader"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.56, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "RACHA"
+horizontal_alignment = 2
+
+[node name="ColLevelLbl" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox/LeaderboardColsHeader"]
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.56, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "NIVEL"
+horizontal_alignment = 2
+
+[node name="LeaderboardRowsVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/LeaderboardPanel/LbMargin/LbVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 5
+
+[node name="ProfilePanel" type="PanelContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ProfMargin" type="MarginContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="ProfVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ActiveSummaryCard" type="PanelContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+layout_mode = 2
+
+[node name="SummaryVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/ActiveSummaryCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ActiveHeaderLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/ActiveSummaryCard/SummaryVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.72, 0.92, 1)
+theme_override_font_sizes/font_size = 11
+text = "PERFIL DE JUGADOR ACTIVO"
+
+[node name="ActivePlayerLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/ActiveSummaryCard/SummaryVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.78, 1)
+theme_override_font_sizes/font_size = 19
+text = "👤 Jugador 1"
+
+[node name="ProfilesTitleLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.878431, 0.807843, 0.94902, 1)
+theme_override_font_sizes/font_size = 13
+text = "Seleccionar jugador:"
+
+[node name="ProfilesListFrame" type="PanelContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+custom_minimum_size = Vector2(0, 126)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ProfilesScroll" type="ScrollContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/ProfilesListFrame"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="ProfilesListVBox" type="VBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/ProfilesListFrame/ProfilesScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CreateTitleLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.878431, 0.807843, 0.94902, 1)
+theme_override_font_sizes/font_size = 13
+text = "Crear nuevo jugador:"
+
+[node name="CreateRow" type="HBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NewPlayerNameInput" type="LineEdit" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/CreateRow"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Escribe un nombre (1 a 16 letras)"
+max_length = 16
+
+[node name="CreatePlayerButton" type="Button" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/CreateRow"]
+custom_minimum_size = Vector2(104, 38)
+layout_mode = 2
+text = "+ Crear"
+
+[node name="ModalFeedbackLabel" type="Label" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.811765, 0.470588, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+
+[node name="PlayEndlessModalButton" type="Button" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "¡Jugar Modo Infinito!"
+
+[node name="DangerResetRow" type="HBoxContainer" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ResetStreakButton" type="Button" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/DangerResetRow"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reiniciar racha"
+
+[node name="ResetLeaderboardButton" type="Button" parent="CenterBox/ModalCard/CardMargin/RootVBox/ColumnsSplit/ProfilePanel/ProfMargin/ProfVBox/DangerResetRow"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reiniciar tabla"

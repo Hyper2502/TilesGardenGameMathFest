@@ -10,15 +10,15 @@ config_version=5
 
 [application]
 
-config/name="AlgebraTilesGardenGame"
-run/main_scene="res://MainMenu.tscn"
-config/features=PackedStringArray("4.7", "C#", "Forward Plus")
-config/icon="res://icon.svg"
+config/name="Tiles Garden"
+run/main_scene="res://scenes/MainMenu.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+config/icon="res://assets/icon/tiles_garden_icon.png"
+config/windows_native_icon="res://assets/icon/tiles_garden_icon.ico"
 
 [autoload]
 
-AudioManager="*res://AudioManager.cs"
-_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+AudioManager="*res://scripts/audio/AudioManager.cs"
 
 [display]
 
@@ -29,14 +29,11 @@ window/stretch/aspect="expand"
 
 project/assembly_name="AlgebraTilesGardenGame"
 
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
-
 [physics]
 
 3d/physics_engine="Jolt Physics"
 
 [rendering]
 
-rendering_device/driver.windows="d3d12"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
