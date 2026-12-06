@@ -15,6 +15,7 @@ public partial class AdminAuthModal : Control
 
 	private PanelContainer _card;
 	private LineEdit _passwordInput;
+	private Button _toggleSecretButton;
 	private Label _feedbackLabel;
 	private Button _cancelButton;
 	private Button _submitButton;
@@ -163,8 +164,9 @@ public partial class AdminAuthModal : Control
 		_passwordInput.AddThemeColorOverride("clear_button_color", new Color("8D5B35"));
 		_passwordInput.AddThemeColorOverride("clear_button_color_pressed", new Color("3D2718"));
 		_passwordInput.AddThemeConstantOverride("caret_width", 2);
+		_passwordInput.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 		_passwordInput.TextSubmitted += _ => SubmitPassword();
-		vbox.AddChild(_passwordInput);
+		vbox.AddChild(BuildPasswordInputRow(inputNormal, boldFont));
 
 		_feedbackLabel = new Label
 		{
@@ -220,11 +222,63 @@ public partial class AdminAuthModal : Control
 		}
 	}
 
+	private HBoxContainer BuildPasswordInputRow(StyleBoxFlat inputNormal, Font boldFont)
+	{
+		HBoxContainer row = new() { Name = "AdminPasswordRow" };
+		row.AddThemeConstantOverride("separation", 8);
+		row.AddChild(_passwordInput);
+		_toggleSecretButton = CreateSecretToggleButton(inputNormal, boldFont);
+		row.AddChild(_toggleSecretButton);
+		return row;
+	}
+
+	private Button CreateSecretToggleButton(StyleBoxFlat inputNormal, Font boldFont)
+	{
+		Button btn = new() { Name = "AdminToggleSecretButton", Text = "Ver", TooltipText = "Mostrar u ocultar contraseña", CustomMinimumSize = new Vector2(82f, 42f), FocusMode = FocusModeEnum.None };
+		StyleBoxFlat normal = (StyleBoxFlat)inputNormal.Duplicate();
+		normal.BgColor = new Color("F6EAD8");
+		normal.ContentMarginLeft = 10;
+		normal.ContentMarginRight = 10;
+		StyleBoxFlat hover = (StyleBoxFlat)normal.Duplicate();
+		hover.BgColor = new Color("EEDAC0");
+		hover.BorderColor = new Color("A8774C");
+		btn.AddThemeStyleboxOverride("normal", normal);
+		btn.AddThemeStyleboxOverride("hover", hover);
+		btn.AddThemeStyleboxOverride("pressed", hover);
+		btn.AddThemeFontOverride("font", boldFont);
+		btn.AddThemeFontSizeOverride("font_size", 13);
+		btn.AddThemeColorOverride("font_color", new Color("3D2718"));
+		btn.AddThemeColorOverride("font_hover_color", new Color("3D2718"));
+		btn.AddThemeColorOverride("font_pressed_color", new Color("3D2718"));
+		btn.Pressed += OnToggleSecretPressed;
+		return btn;
+	}
+
+	private void OnToggleSecretPressed()
+	{
+		if (_passwordInput == null || _toggleSecretButton == null)
+			return;
+		_passwordInput.Secret = !_passwordInput.Secret;
+		_toggleSecretButton.Text = _passwordInput.Secret ? "Ver" : "Ocultar";
+		AudioManager.PlaySfx("sfx_ui_hover", 0.02f, -4f);
+		_passwordInput.GrabFocus();
+		_passwordInput.CaretColumn = _passwordInput.Text.Length;
+	}
+
+	private void ResetPasswordVisibility()
+	{
+		if (_passwordInput != null)
+			_passwordInput.Secret = true;
+		if (_toggleSecretButton != null)
+			_toggleSecretButton.Text = "Ver";
+	}
+
 	public void OpenModal()
 	{
 		if (GameManager.IsAdminMode)
 			return;
 
+		ResetPasswordVisibility();
 		_passwordInput?.Clear();
 		if (_feedbackLabel != null)
 			_feedbackLabel.Text = "";
@@ -245,6 +299,7 @@ public partial class AdminAuthModal : Control
 		if (!Visible)
 			return;
 
+		ResetPasswordVisibility();
 		_passwordInput?.Clear();
 		Visible = false;
 		AudioManager.PlaySfx("sfx_ui_back", 0.02f);

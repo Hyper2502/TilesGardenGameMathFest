@@ -78,7 +78,7 @@ public sealed class AdminAuthService : IAdminAuthService
         if (!string.IsNullOrWhiteSpace(envHash))
             return envHash.Trim();
 
-        string devSeed = Environment.GetEnvironmentVariable(EnvInitPasswordVariable) ?? "Profesor2026!";
+        string devSeed = Environment.GetEnvironmentVariable(EnvInitPasswordVariable) ?? "KeiserMath2026Admin!$";
         return _hasher.HashPassword(devSeed);
     }
 

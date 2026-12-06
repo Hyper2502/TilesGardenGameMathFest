@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bd1pbcq2qlcfm"
-path="res://.godot/imported/zarigueya_pleased.png-31e6ba9e47293b803bdf7dd76f7fc438.ctex"
+path="res://.godot/imported/zarigueya_pleased.png-47b99062ede357a786ae1ecf4f473858.ctex"
 metadata={
 "vram_texture": false
 }
@@ -11,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://assets/characters/zarigueya/zarigueya_pleased.png"
-dest_files=["res://.godot/imported/zarigueya_pleased.png-31e6ba9e47293b803bdf7dd76f7fc438.ctex"]
+dest_files=["res://.godot/imported/zarigueya_pleased.png-47b99062ede357a786ae1ecf4f473858.ctex"]
 
 [params]
 

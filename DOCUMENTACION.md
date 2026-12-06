@@ -44,7 +44,7 @@
   Estructura inmutable que describe un reto cuadrático a partir de sus factores `(αx + A)(βx + B)`. Expone tanto los coeficientes expandidos (`ExpectedXSquared`, `ExpectedX`, `ExpectedUnits`) como las cantidades iniciales de piezas y factores esperados.
 
 - **Arquitectura Clean (`src/` y `tests/`)**  
-  La lógica de dominio (`TilesGarden.Domain`), las estrategias de nivel (`StoryLevelGenerationStrategy` / `EndlessLevelGenerationStrategy`), la fábrica de piezas (`AlgebraTileFactory`), la persistencia **EF Core 8 SQLite** (`SqliteProfileRepository`), la API REST (`TilesGarden.Api`) y las pruebas **xUnit** (`TilesGarden.Tests`) residen en `src/` y `tests/`.
+  La lógica de dominio (`TilesGarden.Domain`), las estrategias de nivel (`StoryLevelGenerationStrategy` / `EndlessLevelGenerationStrategy`), la fábrica de piezas (`AlgebraTileFactory`), la persistencia local **EF Core 8 SQLite** (`SqliteProfileRepository`) y las pruebas **xUnit** (`TilesGarden.Tests`) residen en `src/` y `tests/`, permitiendo ejecución 100% offline/local en escritorio y futura exportación Web local.
 
 ---
 

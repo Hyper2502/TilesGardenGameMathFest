@@ -112,6 +112,9 @@ public partial class Board : Control
 	private float _dragVelX = 0f;
 	private Rect2 _lastGridRect;
 	private bool _hasUserMovedTiles = false;
+	private readonly List<AlgebraTile> _rotPrevTiles = new();
+	private readonly List<Vector2> _rotPrevPositions = new();
+	private readonly List<Vector2> _rotAfterPositions = new();
 	private AlgebraTile _hoveredTile = null;
 	private Vector2I _hoveredCell = new(-1, -1);
 
@@ -612,8 +615,16 @@ public partial class Board : Control
 		QueueRedraw();
 	}
 
+	private void ClearRotationUndo()
+	{
+		_rotPrevTiles.Clear();
+		_rotPrevPositions.Clear();
+		_rotAfterPositions.Clear();
+	}
+
 	private void ClearAllSelectionStates()
 	{
+		ClearRotationUndo();
 		selectedTile = null;
 		selectedTiles.Clear();
 		groupFloatingOrigins.Clear();
@@ -2015,11 +2026,86 @@ public partial class Board : Control
 		return true;
 	}
 
+	private void RecordRotationUndo(IReadOnlyList<AlgebraTile> group, Vector2[] beforePos, Vector2[] afterPos)
+	{
+		_rotPrevTiles.Clear();
+		_rotPrevPositions.Clear();
+		_rotAfterPositions.Clear();
+		for (int i = 0; i < group.Count; i++)
+		{
+			_rotPrevTiles.Add(group[i]);
+			_rotPrevPositions.Add(beforePos[i]);
+			_rotAfterPositions.Add(afterPos[i]);
+		}
+	}
+
+	private bool TryMatchReversibleRotation(IReadOnlyList<AlgebraTile> group)
+	{
+		if (_rotPrevTiles.Count != group.Count || _rotAfterPositions.Count != group.Count)
+			return false;
+		for (int i = 0; i < group.Count; i++)
+		{
+			if (_rotPrevTiles[i] != group[i] || group[i].Position.DistanceSquaredTo(_rotAfterPositions[i]) > 1f)
+				return false;
+		}
+		return true;
+	}
+
+	private bool TryFindGroupRotatedPositions(Vector2[] rotRel, Vector2[] rotSizes, Vector2[] candPositions, Rect2 bounds)
+	{
+		if (TryMatchReversibleRotation(selectedTiles))
+		{
+			for (int i = 0; i < selectedTiles.Count; i++)
+				candPositions[i] = _rotPrevPositions[i];
+			if (CanPlaceGroupTilesAt(selectedTiles, candPositions, rotSizes))
+				return true;
+		}
+		Vector2 centeredOrigin = SnapToGrid(bounds.Position + new Vector2((bounds.Size.X - bounds.Size.Y) * 0.5f, (bounds.Size.Y - bounds.Size.X) * 0.5f));
+		if (TestGroupOrigin(centeredOrigin, rotRel, rotSizes, candPositions))
+			return true;
+		Vector2 topLeft = SnapToGrid(bounds.Position);
+		if (topLeft != centeredOrigin && TestGroupOrigin(topLeft, rotRel, rotSizes, candPositions))
+			return true;
+		return TryFindNearbyGroupOrigin(centeredOrigin, rotRel, rotSizes, candPositions);
+	}
+
+	private bool TestGroupOrigin(Vector2 origin, Vector2[] rotRel, Vector2[] rotSizes, Vector2[] candPositions)
+	{
+		for (int i = 0; i < selectedTiles.Count; i++)
+			candPositions[i] = SnapToGrid(origin + rotRel[i]);
+		return CanPlaceGroupTilesAt(selectedTiles, candPositions, rotSizes);
+	}
+
+	private bool TryFindNearbyGroupOrigin(Vector2 centeredOrigin, Vector2[] rotRel, Vector2[] rotSizes, Vector2[] candPositions)
+	{
+		int count = selectedTiles.Count;
+		int bestDistSq = int.MaxValue;
+		Vector2[] best = new Vector2[count];
+		bool placed = false;
+		for (int dx = -3; dx <= 3; dx++)
+		{
+			for (int dy = -3; dy <= 3; dy++)
+			{
+				int distSq = dx * dx + dy * dy;
+				if ((dx == 0 && dy == 0) || distSq >= bestDistSq)
+					continue;
+				if (TestGroupOrigin(centeredOrigin + new Vector2(dx * UNITSIZE, dy * UNITSIZE), rotRel, rotSizes, candPositions))
+				{
+					bestDistSq = distSq;
+					Array.Copy(candPositions, best, count);
+					placed = true;
+				}
+			}
+		}
+		if (placed)
+			Array.Copy(best, candPositions, count);
+		return placed;
+	}
+
 	private void RotateSelectedGroup()
 	{
 		if (selectedTiles.Count <= 1 || isFloatingGroup)
 			return;
-
 		if (!IsGroupManuallyRotatable(selectedTiles))
 		{
 			for (int i = 0; i < selectedTiles.Count; i++)
@@ -2028,137 +2114,102 @@ public partial class Board : Control
 			QueueRedraw();
 			return;
 		}
-
-		bool allUnits = true;
-		for (int i = 0; i < selectedTiles.Count; i++)
-		{
-			if (selectedTiles[i].Type != AlgebraTileType.Unit)
-			{
-				allUnits = false;
-				break;
-			}
-		}
-
-		if (allUnits)
-		{
-			for (int i = 0; i < selectedTiles.Count; i++)
-			{
-				AlgebraTile t = selectedTiles[i];
-				t.Rotate();
-				TileVisualAnim anim = GetOrCreateAnim(t, startPoppedIn: true);
-				anim.VisualAngleRad -= Mathf.Pi * 0.5f;
-				anim.BounceElapsed = 0f;
-				groupFloatingOrigins[t] = t.Position;
-			}
-
-			constructionValidated = false;
-			_hasUserMovedTiles = true;
-			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
-			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
-			EmitTelemetry();
-			QueueRedraw();
-			return;
-		}
-
 		Rect2 bounds = GetSelectionBounds(selectedTiles);
 		int count = selectedTiles.Count;
-		Vector2[] rotRel = new Vector2[count];
-		Vector2[] rotSizes = new Vector2[count];
-		Vector2[] candPositions = new Vector2[count];
-
+		Vector2[] beforePos = new Vector2[count], rotRel = new Vector2[count], rotSizes = new Vector2[count], candPos = new Vector2[count];
 		for (int i = 0; i < count; i++)
 		{
 			AlgebraTile t = selectedTiles[i];
-			float relX = t.Position.X - bounds.Position.X;
-			float relY = t.Position.Y - bounds.Position.Y;
-			rotRel[i] = new Vector2(bounds.Size.Y - (relY + t.Size.Y), relX);
+			beforePos[i] = t.Position;
+			rotRel[i] = new Vector2(bounds.Size.Y - (t.Position.Y - bounds.Position.Y + t.Size.Y), t.Position.X - bounds.Position.X);
 			rotSizes[i] = new Vector2(t.Size.Y, t.Size.X);
 		}
-
-		Vector2 centeredOrigin = SnapToGrid(bounds.Position + new Vector2((bounds.Size.X - bounds.Size.Y) * 0.5f, (bounds.Size.Y - bounds.Size.X) * 0.5f));
-		Vector2 topLeftOrigin = SnapToGrid(bounds.Position);
-
-		bool TryTestOrigin(Vector2 baseOrigin)
+		if (TryFindGroupRotatedPositions(rotRel, rotSizes, candPos, bounds))
 		{
-			for (int i = 0; i < count; i++)
-				candPositions[i] = SnapToGrid(baseOrigin + rotRel[i]);
-			return CanPlaceGroupTilesAt(selectedTiles, candPositions, rotSizes);
-		}
-
-		bool placed = TryTestOrigin(centeredOrigin);
-		if (!placed && topLeftOrigin != centeredOrigin)
-			placed = TryTestOrigin(topLeftOrigin);
-
-		if (!placed)
-		{
-			int bestDistSq = int.MaxValue;
-			Vector2[] bestPositions = new Vector2[count];
-			for (int dx = -3; dx <= 3; dx++)
-			{
-				for (int dy = -3; dy <= 3; dy++)
-				{
-					if (dx == 0 && dy == 0)
-						continue;
-					int distSq = dx * dx + dy * dy;
-					if (distSq >= bestDistSq)
-						continue;
-
-					Vector2 candidateOrigin = centeredOrigin + new Vector2(dx * UNITSIZE, dy * UNITSIZE);
-					if (TryTestOrigin(candidateOrigin))
-					{
-						bestDistSq = distSq;
-						Array.Copy(candPositions, bestPositions, count);
-						placed = true;
-					}
-				}
-			}
-
-			if (placed)
-				Array.Copy(bestPositions, candPositions, count);
-		}
-
-		if (placed)
-		{
-			for (int i = 0; i < count; i++)
-			{
-				AlgebraTile t = selectedTiles[i];
-				t.Rotate();
-				t.Position = candPositions[i];
-				TileVisualAnim anim = GetOrCreateAnim(t, startPoppedIn: true);
-				anim.VisualAngleRad -= Mathf.Pi * 0.5f;
-				anim.BounceElapsed = 0f;
-				groupFloatingOrigins[t] = candPositions[i];
-			}
-
-			constructionValidated = false;
-			_hasUserMovedTiles = true;
-			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
-			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
-			EmitTelemetry();
-			QueueRedraw();
+			CommitGroupRotation(beforePos, candPos);
 			return;
 		}
-
 		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
 		SetErrorBanner("No hay espacio libre para girar este grupo aquí. Muévelo a una zona más abierta.");
 		EmitTelemetry();
 		QueueRedraw();
 	}
 
+	private void CommitGroupRotation(Vector2[] beforePos, Vector2[] candPos)
+	{
+		for (int i = 0; i < selectedTiles.Count; i++)
+		{
+			AlgebraTile t = selectedTiles[i];
+			t.Rotate();
+			t.Position = candPos[i];
+			TileVisualAnim anim = GetOrCreateAnim(t, startPoppedIn: true);
+			anim.VisualAngleRad -= Mathf.Pi * 0.5f;
+			anim.BounceElapsed = 0f;
+			groupFloatingOrigins[t] = candPos[i];
+		}
+		RecordRotationUndo(selectedTiles, beforePos, candPos);
+		constructionValidated = false;
+		_hasUserMovedTiles = true;
+		AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
+		AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
+		EmitTelemetry();
+		QueueRedraw();
+	}
+
+	private bool TryResolveSingleTileRotatePos(Vector2 oldPos, Vector2 newSize, out Vector2 targetPos)
+	{
+		AlgebraTile[] single = { selectedTile };
+		if (TryMatchReversibleRotation(single) && IsInsideBoard(_rotPrevPositions[0], newSize) && CanPlaceTile(selectedTile, _rotPrevPositions[0], newSize))
+		{
+			targetPos = _rotPrevPositions[0];
+			return true;
+		}
+		Vector2 centeredSnap = SnapToGrid(oldPos + (selectedTile.Size - newSize) * 0.5f);
+		if (IsInsideBoard(centeredSnap, newSize) && CanPlaceTile(selectedTile, centeredSnap, newSize))
+		{
+			targetPos = centeredSnap;
+			return true;
+		}
+		Vector2 baseSnap = SnapToGrid(oldPos);
+		if (baseSnap != centeredSnap && IsInsideBoard(baseSnap, newSize) && CanPlaceTile(selectedTile, baseSnap, newSize))
+		{
+			targetPos = baseSnap;
+			return true;
+		}
+		return TryFindNearbySingleTilePos(centeredSnap, newSize, out targetPos) || TryFindFreePosition(newSize, out targetPos, selectedTile);
+	}
+
+	private bool TryFindNearbySingleTilePos(Vector2 anchorSnap, Vector2 newSize, out Vector2 bestNearPos)
+	{
+		bestNearPos = Vector2.Zero;
+		int bestDistSq = int.MaxValue;
+		bool found = false;
+		for (int dx = -2; dx <= 2; dx++)
+		{
+			for (int dy = -2; dy <= 2; dy++)
+			{
+				int distSq = dx * dx + dy * dy;
+				if ((dx == 0 && dy == 0) || distSq >= bestDistSq)
+					continue;
+				Vector2 candidate = anchorSnap + new Vector2(dx * UNITSIZE, dy * UNITSIZE);
+				if (IsInsideBoard(candidate, newSize) && CanPlaceTile(selectedTile, candidate, newSize))
+				{
+					bestDistSq = distSq;
+					bestNearPos = candidate;
+					found = true;
+				}
+			}
+		}
+		return found;
+	}
+
 	private void RotateSelectedTile()
 	{
 		if (IsDialogueActive())
 			return;
-
-		if (selectedTiles.Count > 1)
-		{
-			RotateSelectedGroup();
-			return;
-		}
-
+		if (selectedTiles.Count > 1) { RotateSelectedGroup(); return; }
 		if (selectedTile == null)
 			return;
-
 		if (!IsTileManuallyRotatable(selectedTile))
 		{
 			GetOrCreateAnim(selectedTile, startPoppedIn: true).BounceElapsed = 0f;
@@ -2167,14 +2218,14 @@ public partial class Board : Control
 			QueueRedraw();
 			return;
 		}
-
+		Vector2 oldPos = selectedTile.Position;
 		Vector2 newSize = new Vector2(selectedTile.Size.Y, selectedTile.Size.X);
 		constructionValidated = false;
 		_hasUserMovedTiles = true;
 		TileVisualAnim rotAnim = GetOrCreateAnim(selectedTile, startPoppedIn: true);
-
 		if (isFloating)
 		{
+			ClearRotationUndo();
 			selectedTile.Rotate();
 			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
 			selectedTile.Position = ClampToBoard(selectedTile.Position, selectedTile.Size);
@@ -2184,74 +2235,20 @@ public partial class Board : Control
 			QueueRedraw();
 			return;
 		}
-
-		Vector2 baseSnap = SnapToGrid(selectedTile.Position);
-		if (IsInsideBoard(baseSnap, newSize) && CanPlaceTile(selectedTile, baseSnap, newSize))
+		if (TryResolveSingleTileRotatePos(oldPos, newSize, out Vector2 targetPos))
 		{
 			selectedTile.Rotate();
 			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
 			rotAnim.BounceElapsed = 0f;
-			selectedTile.Position = baseSnap;
-			floatingOrigin = baseSnap;
+			selectedTile.Position = targetPos;
+			floatingOrigin = targetPos;
+			RecordRotationUndo(new[] { selectedTile }, new[] { oldPos }, new[] { targetPos });
 			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
 			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
 			EmitTelemetry();
 			QueueRedraw();
 			return;
 		}
-
-		Vector2 centeredSnap = SnapToGrid(selectedTile.Position + (selectedTile.Size - newSize) * 0.5f);
-		if (IsInsideBoard(centeredSnap, newSize) && CanPlaceTile(selectedTile, centeredSnap, newSize))
-		{
-			selectedTile.Rotate();
-			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
-			rotAnim.BounceElapsed = 0f;
-			selectedTile.Position = centeredSnap;
-			floatingOrigin = centeredSnap;
-			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
-			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
-			EmitTelemetry();
-			QueueRedraw();
-			return;
-		}
-
-		// Buscar celda libre cercana (radio <= 2 unidades) antes de buscar estante libre
-		Vector2 bestNearPos = Vector2.Zero;
-		int bestDistSq = int.MaxValue;
-		bool foundNear = false;
-		for (int dx = -2; dx <= 2; dx++)
-		{
-			for (int dy = -2; dy <= 2; dy++)
-			{
-				if (dx == 0 && dy == 0)
-					continue;
-				int distSq = dx * dx + dy * dy;
-				if (distSq >= bestDistSq)
-					continue;
-				Vector2 candidate = baseSnap + new Vector2(dx * UNITSIZE, dy * UNITSIZE);
-				if (IsInsideBoard(candidate, newSize) && CanPlaceTile(selectedTile, candidate, newSize))
-				{
-					bestDistSq = distSq;
-					bestNearPos = candidate;
-					foundNear = true;
-				}
-			}
-		}
-
-		if (foundNear || TryFindFreePosition(newSize, out bestNearPos, selectedTile))
-		{
-			selectedTile.Rotate();
-			rotAnim.VisualAngleRad -= Mathf.Pi * 0.5f;
-			rotAnim.BounceElapsed = 0f;
-			selectedTile.Position = bestNearPos;
-			floatingOrigin = bestNearPos;
-			AudioManager.PlayRandomVariant("sfx_tile_rotate", 4, 0.006f);
-			AdvanceGuidedTutorialOnAction(placedTile: false, rotatedTile: true, loanedNullPair: false);
-			EmitTelemetry();
-			QueueRedraw();
-			return;
-		}
-
 		AudioManager.PlaySfx("sfx_tile_invalid", 0.03f);
 		SetErrorBanner("No hay espacio libre para girar esta pieza aquí. Muévela primero a una zona abierta.");
 		EmitTelemetry();
@@ -3696,7 +3693,8 @@ public partial class Board : Control
 
 		foreach (AlgebraTile tile in tiles)
 		{
-			if (marquee.Intersects(new Rect2(tile.Position, tile.Size)))
+			float inset = Mathf.Clamp(UNITSIZE * 0.24f, 8f, Mathf.Min(tile.Size.X, tile.Size.Y) * 0.35f);
+			if (marquee.Intersects(new Rect2(tile.Position, tile.Size).Grow(-inset)))
 			{
 				selectedTiles.Add(tile);
 			}
@@ -3709,6 +3707,7 @@ public partial class Board : Control
 
 	private void StartFloatingGroup(AlgebraTile clickedAnchor, Vector2 mousePosition)
 	{
+		ClearRotationUndo();
 		isFloatingGroup = true;
 		isFloating = false;
 		selectedTile = null;
